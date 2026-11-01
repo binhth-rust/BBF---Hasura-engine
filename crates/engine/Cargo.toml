@@ -1,0 +1,76 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+build = "build.rs"
+
+default-run = "engine"
+
+[lib]
+bench = false
+
+[[bin]]
+name = "engine"
+path = "bin/engine/main.rs"
+bench = false
+
+[[bench]]
+name = "execute"
+harness = false
+
+[dependencies]
+auth-types = { path = "../auth-types" }
+data-connector-layer = { path = "../data-connector-layer" }
+engine-types = { path = "../engine-types" }
+graphql-frontend = { path = "../graphql/frontend" }
+graphql-ir = { path = "../graphql/ir" }
+graphql-schema = { path = "../graphql/schema" }
+jsonpath = { path = "../utils/jsonpath" }
+lang-graphql = { path = "../graphql/lang-graphql" }
+metadata-resolve = { path = "../metadata-resolve" }
+open-dds = { path = "../open-dds" }
+tracing-util = { path = "../utils/tracing-util" }
+
+ndc-postgres-configuration = { workspace = true }
+query-engine-metadata = { workspace = true }
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+ariadne = { workspace = true }
+axum = { workspace = true }
+axum-core = { workspace = true }
+base64 = { workspace = true }
+clap = { workspace = true }
+futures-util = {workspace = true}
+json_value_merge = { workspace = true }
+mimalloc = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+
+[build-dependencies]
+build-data = { workspace = true }
+
+[dev-dependencies]
+graphql-ir = { path = "../graphql/ir" }
+
+criterion = { workspace = true }
+goldenfile = { workspace = true }
+pretty_assertions = { workspace = true }
+tokio-test = { workspace = true }
+
+[package.metadata.cargo-machete]
+ignored = [
+  "build_data", "build-data"          # cargo-machete ignores build dependencies
+]
+
+[lints]
+workspace = true

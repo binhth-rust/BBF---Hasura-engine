@@ -1,0 +1,51 @@
+[package]
+name = "graphql-frontend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+bench = false
+
+[[bench]]
+name = "generate_ir"
+harness = false
+
+[dependencies]
+auth-types = { path = "../../auth-types" }
+engine-types = { path = "../../engine-types" }
+execute = { path = "../../execute" }
+futures-ext = { path = "../../utils/futures-ext" }
+graphql-schema = { path = "../schema" }
+graphql-ir = { path = "../ir" }
+json-ext = { path = "../../utils/json-ext" }
+lang-graphql = { path = "../lang-graphql" }
+open-dds = { path = "../../open-dds" }
+plan-types = { path = "../../plan-types" }
+metadata-resolve = {path = "../../metadata-resolve" }
+tracing-util = { path = "../../utils/tracing-util" }
+
+async-recursion = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+futures-util = { workspace = true }
+http = { workspace = true }
+indexmap = { workspace = true }
+lru = { workspace = true }
+ndc-models = { workspace = true }
+ndc-models-v01 = { workspace = true }
+nonempty = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+string_cache = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+goldenfile = { workspace = true }
+
+[lints]
+workspace = true

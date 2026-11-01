@@ -1,0 +1,19 @@
+# Ignore introspection outputs (generated at runtime)
+metadata_output/
+*_output/
+*_test/
+*_introspected/
+*_generated/
+*_complete/
+*_final/
+*_metadata/
+flexos*/
+test_*.json
+*.log
+
+# Keep production configs
+!production/
+!postgres/
+!auth/
+!metadata.json
+!empty-metadata.json

@@ -1,0 +1,34 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "id": 1,
+      "title": "Silent failure on patch errors",
+      "description": "If patch_metadata_with_native_queries fails at Step 2.5, the error is logged as a warning but introspection proceeds with base metadata only. A user could think their native queries are in the schema when they've actually been silently dropped due to an error.",
+      "severity": "medium",
+      "action": "Consider making patch failures more explicit: either fail hard on patch errors or add a dedicated response field indicating native query merge status."
+    },
+    {
+      "id": 2,
+      "title": "No test coverage for /introspect + native queries cycle",
+      "description": "The native query caching and merging is manually verified but not tested in CI. The integration between introspect_and_hot_reload and patch_metadata_with_native_queries hasn't been exercised by automated tests.",
+      "severity": "medium",
+      "action": "Add integration tests covering: database introspection → native query cache preserved → /introspect endpoint merges queries into schema → GraphQL queries execute successfully."
+    },
+    {
+      "id": 3,
+      "title": "Native queries bypass database validation",
+      "description": "Native query definitions are loaded from persistent cache without being re-validated against the database. If a database schema changes and breaks a native query, the broken query will still be merged into the schema (with potential runtime failures later).",
+      "severity": "low",
+      "action": "Document that native queries are trusted from cache and won't catch schema drift. Consider adding an optional validation step or at least surfacing query validation errors during schema building more clearly."
+    },
+    {
+      "id": 4,
+      "title": "Cache consistency across restarts",
+      "description": "If the engine crashes between database introspection and native query restore, the native query cache remains intact but database schema could diverge. No consensus mechanism exists to detect or reconcile this state.",
+      "severity": "low",
+      "action": "This is acceptable for now but document the behavior. A future improvement could add a version/timestamp field to detect stale caches."
+    }
+  ],
+  "reviewDoc": "/Users/binhth/Documents/RUST_AI/PROD/HASURA_DIRECT/.agents/review-merge-native-queries.md"
+}

@@ -1,0 +1,46 @@
+[package]
+name = "data-connector-layer"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+# NDC protocol
+ndc-models = { git = "https://github.com/hasura/ndc-spec.git", tag = "v0.2.12" }
+
+# NDC Postgres (local path - upgraded to v0.2.12)
+query-engine-translation = { workspace = true }
+query-engine-execution = { workspace = true }
+query-engine-sql = { workspace = true }
+query-engine-metadata = { workspace = true }
+ndc-postgres-configuration = { workspace = true }
+
+# Database drivers
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio-rustls", "macros"] }
+
+# Utilities
+async-trait = "0.1"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+prometheus = "0.13"
+anyhow = "1"
+
+[features]
+default = ["postgres"]
+postgres = []
+mssql = []
+
+[[example]]
+name = "test_postgres"
+path = "examples/test_postgres.rs"
+
+[[example]]
+name = "simple_test"
+path = "examples/simple_test.rs"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

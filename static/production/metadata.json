@@ -1,0 +1,943 @@
+{
+  "version": "v2",
+  "flags": {
+    "require_graphql_config": false,
+    "require_valid_ndc_v01_version": false,
+    "allow_partial_supergraph": true,
+    "allow_boolean_expression_fields_without_graphql": true
+  },
+  "subgraphs": [
+    {
+      "name": "app",
+      "objects": [
+        {
+          "kind": "DataConnectorLink",
+          "version": "v1",
+          "definition": {
+            "name": "postgres",
+            "url": {
+              "singleUrl": {
+                "value": "direct://postgres"
+              }
+            },
+            "schema": {
+              "version": "v0.2",
+              "schema": {
+                "scalar_types": {
+                  "bool": {
+                    "representation": {
+                      "type": "boolean"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "bpchar": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "bytea": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "date": {
+                    "representation": {
+                      "type": "date"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "float8": {
+                    "representation": {
+                      "type": "float64"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "int2": {
+                    "representation": {
+                      "type": "int16"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "int4": {
+                    "representation": {
+                      "type": "int32"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "int8": {
+                    "representation": {
+                      "type": "int64"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "jsonb": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "kestra_log_level": {
+                    "representation": {
+                      "type": "enum",
+                      "one_of": [
+                        "ERROR",
+                        "WARN",
+                        "INFO",
+                        "DEBUG",
+                        "TRACE"
+                      ]
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "kestra_state_type": {
+                    "representation": {
+                      "type": "enum",
+                      "one_of": [
+                        "CREATED",
+                        "RUNNING",
+                        "PAUSED",
+                        "RESTARTED",
+                        "KILLING",
+                        "SUCCESS",
+                        "WARNING",
+                        "FAILED",
+                        "KILLED",
+                        "CANCELLED",
+                        "QUEUED",
+                        "RETRYING",
+                        "RETRIED",
+                        "SKIPPED",
+                        "BREAKPOINT",
+                        "SUBMITTED",
+                        "RESUBMITTED"
+                      ]
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "ltree": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "numeric": {
+                    "representation": {
+                      "type": "bigdecimal"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "text": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "timestamp": {
+                    "representation": {
+                      "type": "timestamp"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "timestamptz": {
+                    "representation": {
+                      "type": "timestamptz"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "tsvector": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "uuid": {
+                    "representation": {
+                      "type": "uuid"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  },
+                  "varchar": {
+                    "representation": {
+                      "type": "string"
+                    },
+                    "aggregate_functions": {},
+                    "comparison_operators": {}
+                  }
+                },
+                "object_types": {
+                  "flexcore_flex_users": {
+                    "description": null,
+                    "fields": {
+                      "avatar_url": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "text"
+                          }
+                        },
+                        "description": "Ảnh đại diện"
+                      },
+                      "created_at": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "timestamptz"
+                          }
+                        },
+                        "description": "Thời gian tạo"
+                      },
+                      "created_by": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Người tạo"
+                      },
+                      "created_org_id": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "uuid"
+                          }
+                        },
+                        "description": null
+                      },
+                      "custodian_id": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": null
+                      },
+                      "data_status": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": null
+                      },
+                      "data_version": {
+                        "type": {
+                          "type": "named",
+                          "name": "int4"
+                        },
+                        "description": null
+                      },
+                      "email": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Thư điện tử (Email)"
+                      },
+                      "full_name": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": "Họ và tên"
+                      },
+                      "id": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": "ID người dùng"
+                      },
+                      "identity_number": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Số định danh cá nhân / CCCD"
+                      },
+                      "phone_number": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Số điện thoại"
+                      },
+                      "position_title": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Chức danh / Vị trí công tác"
+                      },
+                      "quality_score": {
+                        "type": {
+                          "type": "named",
+                          "name": "int2"
+                        },
+                        "description": null
+                      },
+                      "quality_status": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": null
+                      },
+                      "source_ref_id": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": null
+                      },
+                      "source_type": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": null
+                      },
+                      "status": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": "Trạng thái"
+                      },
+                      "tenant_id": {
+                        "type": {
+                          "type": "named",
+                          "name": "int8"
+                        },
+                        "description": null
+                      },
+                      "updated_at": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "timestamptz"
+                          }
+                        },
+                        "description": "Thời gian cập nhật"
+                      },
+                      "updated_by": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "varchar"
+                          }
+                        },
+                        "description": null
+                      },
+                      "user_type": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": "Loại người dùng"
+                      },
+                      "username": {
+                        "type": {
+                          "type": "named",
+                          "name": "varchar"
+                        },
+                        "description": "Tên đăng nhập"
+                      },
+                      "vneid_level": {
+                        "type": {
+                          "type": "nullable",
+                          "underlying_type": {
+                            "type": "named",
+                            "name": "int4"
+                          }
+                        },
+                        "description": "Cấp độ tài khoản VNeID"
+                      }
+                    },
+                    "foreign_keys": {}
+                  }
+                },
+                "collections": [
+                  {
+                    "name": "flexcore_flex_users",
+                    "description": null,
+                    "arguments": {},
+                    "type": "flexcore_flex_users",
+                    "uniqueness_constraints": {
+                      "pk_flex_users": {
+                        "unique_columns": [
+                          "id"
+                        ]
+                      },
+                      "uq_flex_users_id": {
+                        "unique_columns": [
+                          "id"
+                        ]
+                      },
+                      "uq_flex_users_identity_number_type": {
+                        "unique_columns": [
+                          "identity_number",
+                          "user_type"
+                        ]
+                      },
+                      "uq_flex_users_username_type": {
+                        "unique_columns": [
+                          "user_type",
+                          "username"
+                        ]
+                      }
+                    },
+                    "foreign_keys": {}
+                  }
+                ],
+                "functions": [],
+                "procedures": [],
+                "foreign_keys": {}
+              },
+              "capabilities": {
+                "version": "0.2.0",
+                "capabilities": {
+                  "query": {
+                    "variables": {}
+                  },
+                  "mutation": {}
+                }
+              }
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "int2",
+            "graphql": {
+              "typeName": "int2"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "int2",
+            "representation": "int2",
+            "graphql": {
+              "comparisonExpressionTypeName": "int2ComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "int4",
+            "graphql": {
+              "typeName": "int4"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "int4",
+            "representation": "int4",
+            "graphql": {
+              "comparisonExpressionTypeName": "int4ComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "uuid",
+            "graphql": {
+              "typeName": "uuid"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "uuid",
+            "representation": "String",
+            "graphql": {
+              "comparisonExpressionTypeName": "uuidComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "text",
+            "graphql": {
+              "typeName": "text"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "text",
+            "representation": "String",
+            "graphql": {
+              "comparisonExpressionTypeName": "textComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "timestamptz",
+            "graphql": {
+              "typeName": "timestamptz"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "timestamptz",
+            "representation": "String",
+            "graphql": {
+              "comparisonExpressionTypeName": "timestamptzComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "int8",
+            "graphql": {
+              "typeName": "int8"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "int8",
+            "representation": "int8",
+            "graphql": {
+              "comparisonExpressionTypeName": "int8ComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "varchar",
+            "graphql": {
+              "typeName": "varchar"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "varchar",
+            "representation": "String",
+            "graphql": {
+              "comparisonExpressionTypeName": "varcharComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ObjectType",
+          "version": "v1",
+          "definition": {
+            "name": "FlexcoreFlexUsers",
+            "graphql": {
+              "typeName": "FlexcoreFlexUsers",
+              "inputTypeName": "FlexcoreFlexUsersInput"
+            },
+            "fields": [
+              {
+                "name": "avatarUrl",
+                "type": "text"
+              },
+              {
+                "name": "createdAt",
+                "type": "timestamptz"
+              },
+              {
+                "name": "createdBy",
+                "type": "varchar"
+              },
+              {
+                "name": "createdOrgId",
+                "type": "uuid"
+              },
+              {
+                "name": "custodianId",
+                "type": "varchar!"
+              },
+              {
+                "name": "dataStatus",
+                "type": "varchar!"
+              },
+              {
+                "name": "dataVersion",
+                "type": "int4!"
+              },
+              {
+                "name": "email",
+                "type": "varchar"
+              },
+              {
+                "name": "fullName",
+                "type": "varchar!"
+              },
+              {
+                "name": "id",
+                "type": "varchar!"
+              },
+              {
+                "name": "identityNumber",
+                "type": "varchar"
+              },
+              {
+                "name": "phoneNumber",
+                "type": "varchar"
+              },
+              {
+                "name": "positionTitle",
+                "type": "varchar"
+              },
+              {
+                "name": "qualityScore",
+                "type": "int2!"
+              },
+              {
+                "name": "qualityStatus",
+                "type": "varchar!"
+              },
+              {
+                "name": "sourceRefId",
+                "type": "varchar"
+              },
+              {
+                "name": "sourceType",
+                "type": "varchar!"
+              },
+              {
+                "name": "status",
+                "type": "varchar"
+              },
+              {
+                "name": "tenantId",
+                "type": "int8!"
+              },
+              {
+                "name": "updatedAt",
+                "type": "timestamptz"
+              },
+              {
+                "name": "updatedBy",
+                "type": "varchar"
+              },
+              {
+                "name": "userType",
+                "type": "varchar!"
+              },
+              {
+                "name": "username",
+                "type": "varchar!"
+              },
+              {
+                "name": "vneidLevel",
+                "type": "int4"
+              }
+            ],
+            "dataConnectorTypeMapping": [
+              {
+                "dataConnectorName": "postgres",
+                "dataConnectorObjectType": "flexcore_flex_users",
+                "fieldMapping": {
+                  "avatarUrl": {
+                    "column": {
+                      "name": "avatar_url"
+                    }
+                  },
+                  "createdAt": {
+                    "column": {
+                      "name": "created_at"
+                    }
+                  },
+                  "createdBy": {
+                    "column": {
+                      "name": "created_by"
+                    }
+                  },
+                  "createdOrgId": {
+                    "column": {
+                      "name": "created_org_id"
+                    }
+                  },
+                  "custodianId": {
+                    "column": {
+                      "name": "custodian_id"
+                    }
+                  },
+                  "dataStatus": {
+                    "column": {
+                      "name": "data_status"
+                    }
+                  },
+                  "dataVersion": {
+                    "column": {
+                      "name": "data_version"
+                    }
+                  },
+                  "email": {
+                    "column": {
+                      "name": "email"
+                    }
+                  },
+                  "fullName": {
+                    "column": {
+                      "name": "full_name"
+                    }
+                  },
+                  "id": {
+                    "column": {
+                      "name": "id"
+                    }
+                  },
+                  "identityNumber": {
+                    "column": {
+                      "name": "identity_number"
+                    }
+                  },
+                  "phoneNumber": {
+                    "column": {
+                      "name": "phone_number"
+                    }
+                  },
+                  "positionTitle": {
+                    "column": {
+                      "name": "position_title"
+                    }
+                  },
+                  "qualityScore": {
+                    "column": {
+                      "name": "quality_score"
+                    }
+                  },
+                  "qualityStatus": {
+                    "column": {
+                      "name": "quality_status"
+                    }
+                  },
+                  "sourceRefId": {
+                    "column": {
+                      "name": "source_ref_id"
+                    }
+                  },
+                  "sourceType": {
+                    "column": {
+                      "name": "source_type"
+                    }
+                  },
+                  "status": {
+                    "column": {
+                      "name": "status"
+                    }
+                  },
+                  "tenantId": {
+                    "column": {
+                      "name": "tenant_id"
+                    }
+                  },
+                  "updatedAt": {
+                    "column": {
+                      "name": "updated_at"
+                    }
+                  },
+                  "updatedBy": {
+                    "column": {
+                      "name": "updated_by"
+                    }
+                  },
+                  "userType": {
+                    "column": {
+                      "name": "user_type"
+                    }
+                  },
+                  "username": {
+                    "column": {
+                      "name": "username"
+                    }
+                  },
+                  "vneidLevel": {
+                    "column": {
+                      "name": "vneid_level"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "TypePermissions",
+          "version": "v1",
+          "definition": {
+            "typeName": "FlexcoreFlexUsers",
+            "permissions": [
+              {
+                "role": "admin",
+                "output": {
+                  "allowedFields": [
+                    "avatarUrl",
+                    "createdAt",
+                    "createdBy",
+                    "createdOrgId",
+                    "custodianId",
+                    "dataStatus",
+                    "dataVersion",
+                    "email",
+                    "fullName",
+                    "id",
+                    "identityNumber",
+                    "phoneNumber",
+                    "positionTitle",
+                    "qualityScore",
+                    "qualityStatus",
+                    "sourceRefId",
+                    "sourceType",
+                    "status",
+                    "tenantId",
+                    "updatedAt",
+                    "updatedBy",
+                    "userType",
+                    "username",
+                    "vneidLevel"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "FlexcoreFlexUsersBoolExp",
+            "operand": {
+              "object": {
+                "type": "FlexcoreFlexUsers",
+                "comparableFields": [],
+                "comparableRelationships": []
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "FlexcoreFlexUsersBoolExp"
+            }
+          }
+        },
+        {
+          "kind": "Model",
+          "version": "v1",
+          "definition": {
+            "name": "FlexcoreFlexUsers",
+            "objectType": "FlexcoreFlexUsers",
+            "source": {
+              "dataConnectorName": "postgres",
+              "collection": "flexcore_flex_users"
+            },
+            "filterExpressionType": "FlexcoreFlexUsersBoolExp",
+            "orderableFields": [],
+            "graphql": {
+              "selectUniques": [],
+              "selectMany": {
+                "queryRootField": "flexcoreFlexUsers"
+              }
+            }
+          }
+        },
+        {
+          "kind": "ModelPermissions",
+          "version": "v1",
+          "definition": {
+            "modelName": "FlexcoreFlexUsers",
+            "permissions": [
+              {
+                "role": "admin",
+                "select": {
+                  "filter": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

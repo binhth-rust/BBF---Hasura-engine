@@ -1,0 +1,62 @@
+{
+  "version": "v3",
+  "flags": {},
+  "subgraphs": [
+    {
+      "name": "globals",
+      "objects": [
+        {
+          "kind": "GraphqlConfig",
+          "version": "v1",
+          "definition": {
+            "query": {
+              "rootOperationTypeName": "Query",
+              "argumentsInput": {
+                "fieldName": "args"
+              },
+              "limitInput": {
+                "fieldName": "limit"
+              },
+              "offsetInput": {
+                "fieldName": "offset"
+              },
+              "filterInput": {
+                "fieldName": "where",
+                "operatorNames": {
+                  "and": "_and",
+                  "or": "_or",
+                  "not": "_not"
+                }
+              },
+              "orderByInput": {
+                "fieldName": "orderBy",
+                "enumDirectionValues": {
+                  "asc": "Asc",
+                  "desc": "Desc"
+                },
+                "enumTypeNames": [
+                  {
+                    "directions": [
+                      "Asc",
+                      "Desc"
+                    ],
+                    "typeName": "OrderBy"
+                  }
+                ]
+              }
+            },
+            "mutation": {
+              "rootOperationTypeName": "Mutation"
+            },
+            "subscription": null,
+            "apolloFederation": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "app",
+      "objects": []
+    }
+  ]
+}

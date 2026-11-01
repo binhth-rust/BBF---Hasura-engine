@@ -1,0 +1,2591 @@
+use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use ndc_postgres_configuration::version4::metadata::mutations::MutationsVersion;
+
+use crate::EngineState;
+use crate::routes::introspect_native_queries_simple::NativeQueryEntry;
+
+#[derive(Debug, Deserialize)]
+pub struct IntrospectRequest {
+    pub connection_uri: String,
+    pub output_dir: Option<String>,
+    #[serde(default)]
+    pub excluded_schemas: Vec<String>,
+    #[serde(default)]
+    pub unqualified_schemas: Vec<String>,
+    #[serde(default = "default_true")]
+    pub generate_metadata: bool,
+    #[serde(default)]
+    pub include_tables: Vec<String>,
+    pub mutations_version: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+// Helper function to map database scalar type to GraphQL scalar type name
+// CRITICAL: This mapping must be used consistently everywhere (ObjectType fields, OrderableFields, ComparableFields, AggregateExpression)
+fn db_scalar_to_graphql_type(db_scalar: &str) -> String {
+    match db_scalar {
+        "varchar" => "Varchar".to_string(),
+        "text" => "Text".to_string(),
+        "char" => "Char".to_string(),
+        "bpchar" => "Bpchar".to_string(),
+        "int2" => "Int2".to_string(),
+        "int4" => "Int4".to_string(),
+        "int8" => "Int8".to_string(),
+        "bool" => "Boolean".to_string(),
+        "float4" => "Float4".to_string(),
+        "float8" => "Float8".to_string(),
+        "numeric" => "Numeric".to_string(),
+        "money" => "Money".to_string(),
+        "timestamptz" => "Timestamptz".to_string(),
+        "timestamp" => "Timestamp".to_string(),
+        "date" => "Date".to_string(),
+        "time" => "Time".to_string(),
+        "timetz" => "Timetz".to_string(),
+        "uuid" => "Uuid".to_string(),
+        "json" => "Json".to_string(),
+        "jsonb" => "Jsonb".to_string(),
+        "bytea" => "Bytea".to_string(),
+        "tsvector" => "Tsvector".to_string(),
+        "ltree" => "Ltree".to_string(),
+        _ => to_pascal_case(db_scalar)
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntrospectResponse {
+    pub success: bool,
+    pub message: String,
+    pub configuration_path: Option<String>,
+    pub metadata_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tables_count: Option<usize>,
+}
+
+pub async fn handle_introspect_request(
+    State(state): State<EngineState>,
+    Json(request): Json<IntrospectRequest>,
+) -> impl IntoResponse {
+    tracing::info!(
+        "Received introspection request for connection: {}",
+        mask_connection_uri(&request.connection_uri)
+    );
+
+    match introspect_and_hot_reload(&state, request).await {
+        Ok((config_path, metadata_path, tables_count, cache_key)) => {
+            let response = IntrospectResponse {
+                success: true,
+                message: "Database introspection completed and metadata hot-reloaded".to_string(),
+                configuration_path: Some(config_path.clone()),
+                metadata_path,
+                error: None,
+                tables_count: Some(tables_count),
+            };
+            tracing::info!("✅ Introspection successful and hot-reloaded: {} tables, cache_key: {}", tables_count, cache_key);
+            (StatusCode::OK, Json(response))
+        }
+        Err(e) => {
+            let error_msg = format!("{:?}", e);
+            tracing::error!("Introspection failed: {}", error_msg);
+            let response = IntrospectResponse {
+                success: false,
+                message: "Database introspection failed".to_string(),
+                configuration_path: None,
+                metadata_path: None,
+                error: Some(error_msg),
+                tables_count: None,
+            };
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(response))
+        }
+    }
+}
+
+/// Introspect database và hot reload metadata vào EngineState
+async fn introspect_and_hot_reload(
+    state: &EngineState,
+    request: IntrospectRequest,
+) -> anyhow::Result<(String, Option<String>, usize, String)> {
+    // 1. Introspect database
+    tracing::info!("Step 1: Introspecting database...");
+    let (config_path, introspected_config, tables_count) = introspect_database_internal(&request).await?;
+
+    // 2. Generate metadata JSON trong memory (không ghi file)
+    tracing::info!("Step 2: Generating metadata JSON in memory...");
+    let mut metadata_json = generate_complete_metadata(
+        &introspected_config,
+        &request.output_dir.as_ref().unwrap_or(&"./static/postgres".to_string()),
+        &request.include_tables,
+        &request.connection_uri,
+    )
+    .await?;
+
+    // 2.5. Load native queries from configuration.json cache and merge if they exist
+    tracing::info!("Step 2.5: Checking for native queries cache...");
+    let config_dir = request
+        .output_dir
+        .as_ref()
+        .map(|s| s.as_str())
+        .unwrap_or("./static/postgres");
+    match load_native_queries_from_config(config_dir).await {
+        Ok(native_queries) => {
+            if !native_queries.is_empty() {
+                tracing::info!("🔄 Merging {} native queries into metadata...", native_queries.len());
+                match crate::routes::introspect_native_queries_simple::patch_metadata_with_native_queries(
+                    metadata_json.clone(),
+                    &native_queries,
+                ) {
+                    Ok(patched_metadata) => {
+                        metadata_json = patched_metadata;
+                        tracing::info!("✅ Native queries merged into metadata successfully");
+                    }
+                    Err(e) => {
+                        tracing::warn!("Failed to patch metadata with native queries: {}. Continuing with base metadata only.", e);
+                    }
+                }
+            }
+        }
+        Err(e) => {
+            tracing::warn!("Failed to load native queries from cache: {}. Continuing with base metadata only.", e);
+        }
+    }
+
+    // 3. Resolve metadata
+    tracing::info!("Step 3: Resolving metadata...");
+    let metadata = open_dds::Metadata::from_json_str(&metadata_json)?;
+
+    let metadata_resolve_config = metadata_resolve::configuration::Configuration {
+        unstable_features: metadata_resolve::configuration::UnstableFeatures::default(),
+    };
+
+    let (resolved_metadata, warnings) = metadata_resolve::resolve(metadata, &metadata_resolve_config)
+        .map_err(|error| {
+            let reports = metadata_resolve::to_fancy_errors(
+                &metadata_json,
+                &error,
+                ariadne::Config::new(),
+            );
+            for report in reports {
+                report
+                    .eprint(ariadne::Source::from(&metadata_json))
+                    .unwrap();
+            }
+            anyhow::anyhow!("error building metadata")
+        })?;
+
+    crate::state::print_warnings(warnings);
+
+    // 4. Build new GraphQL schema
+    tracing::info!("Step 4: Building GraphQL schema...");
+    let new_schema = graphql_schema::GDS {
+        metadata: std::sync::Arc::new(resolved_metadata.clone()),
+    }
+    .build_schema()?;
+
+    // 5. Compute cache key
+    let cache_key = crate::metadata_cache::compute_cache_key(&request.connection_uri);
+
+    // 6. Update cache
+    tracing::info!("Step 5: Updating cache...");
+    state.metadata_cache.insert(
+        cache_key.clone(),
+        std::sync::Arc::new(resolved_metadata.clone()),
+        std::sync::Arc::new(new_schema.clone()),
+        tables_count,
+    ).await;
+
+    // 7. HOT RELOAD - Swap EngineState atomically
+    tracing::info!("Step 6: Hot reloading EngineState (atomic swap)...");
+    {
+        let mut graphql_state = state.graphql_state.write().await;
+        *graphql_state = std::sync::Arc::new(new_schema);
+    }
+    {
+        let mut resolved_meta = state.resolved_metadata.write().await;
+        *resolved_meta = std::sync::Arc::new(resolved_metadata);
+    }
+
+    // 8. RELOAD Direct NDC connector configuration if enabled
+    if let Some(ref connector_pool) = state.connector_pool {
+        tracing::info!("Step 7: Reloading Direct NDC connector configuration...");
+
+        // Read env vars for database configuration (same as in build_state_with_direct_ndc)
+        let database_url = std::env::var("POSTGRES_DATABASE_URL")
+            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string());
+
+        let config_dir = std::env::var("POSTGRES_METADATA_PATH")
+            .unwrap_or_else(|_| "./static/postgres".to_string());
+
+        // Parse the newly written configuration
+        let config_path_buf = std::path::Path::new(&config_dir);
+        let parsed_config = ndc_postgres_configuration::parse_configuration(config_path_buf).await?;
+
+        let environment = ndc_postgres_configuration::environment::ProcessEnvironment {};
+        let mut configuration = ndc_postgres_configuration::make_runtime_configuration(parsed_config, environment)?;
+
+        // Enable mutations with V2 version (same as in state.rs)
+        configuration.mutations_version = Some(query_engine_metadata::metadata::mutations::MutationsVersion::V2);
+        configuration.mutations_prefix = Some(String::new());
+
+        tracing::info!("✓ Mutations enabled with version V2 for hot reload");
+
+        // Create connector config
+        let connector_config = data_connector_layer::ConnectorConfig {
+            name: "postgres".to_string(),
+            connector_type: data_connector_layer::ConnectorType::Postgres,
+            database_url: database_url.clone(),
+            configuration,
+        };
+
+        // Reload the connector with new configuration
+        connector_pool.reload_connector(connector_config).await?;
+
+        tracing::info!("✓ Direct NDC connector reloaded with new configuration (includes {} tables)", tables_count);
+    }
+
+    tracing::info!("✅ HOT RELOAD COMPLETE - GraphQL queries will now use new schema!");
+
+    Ok((config_path, None, tables_count, cache_key))
+}
+
+/// Introspect database và return parsed config
+async fn introspect_database_internal(
+    request: &IntrospectRequest,
+) -> anyhow::Result<(String, ndc_postgres_configuration::ParsedConfiguration, usize)> {
+    use ndc_postgres_configuration::{
+        environment::ProcessEnvironment, introspect, write_parsed_configuration, ParsedConfiguration,
+    };
+
+    let output_dir = request
+        .output_dir
+        .as_ref()
+        .unwrap_or(&"./static/postgres".to_string())
+        .clone();
+    let output_path = PathBuf::from(&output_dir);
+
+    tokio::fs::create_dir_all(&output_path).await?;
+
+    unsafe {
+        std::env::set_var("CONNECTION_URI", &request.connection_uri);
+    }
+
+    // Parse mutations_version from request
+    let mutations_version = request.mutations_version.as_ref().and_then(|v| {
+        match v.as_str() {
+            "v1" => Some(MutationsVersion::V1),
+            "v2" => Some(MutationsVersion::V2),
+            _ => None,
+        }
+    });
+
+    let initial_config = ndc_postgres_configuration::version4::ParsedConfiguration {
+        version: ndc_postgres_configuration::version4::Version::This,
+        schema: Some("https://hasura.io/jsonschemas/ndc-postgres/v4/configuration.json".to_string()),
+        connection_settings:
+            ndc_postgres_configuration::version4::connection_settings::DatabaseConnectionSettings {
+                connection_uri: ndc_postgres_configuration::ConnectionUri(
+                    ndc_postgres_configuration::Secret::FromEnvironment {
+                        variable: "CONNECTION_URI".into(),
+                    },
+                ),
+                pool_settings: ndc_postgres_configuration::PoolSettings::default(),
+                isolation_level: ndc_postgres_configuration::IsolationLevel::default(),
+            },
+        metadata: ndc_postgres_configuration::version4::metadata::Metadata::default(),
+        introspection_options: ndc_postgres_configuration::version4::options::IntrospectionOptions::default(),
+        mutations_version,
+    };
+
+    tracing::info!("Starting database introspection...");
+
+    // Read existing native queries before introspection
+    let existing_native_queries = read_native_queries_from_config(&output_dir)
+        .await
+        .unwrap_or_else(|_| serde_json::json!({}));
+    
+    let has_native_queries = existing_native_queries.as_object().map(|m| !m.is_empty()).unwrap_or(false);
+    if has_native_queries {
+        let count = existing_native_queries.as_object().map(|m| m.len()).unwrap_or(0);
+        tracing::info!("Preserving {} existing native queries during introspection", count);
+    }
+
+    let environment = ProcessEnvironment {};
+    let parsed_config = ParsedConfiguration::Version4(initial_config);
+    let introspected_config = introspect(parsed_config, environment).await?;
+
+    tracing::info!("Introspection completed, writing configuration...");
+
+    let tables_count = match &introspected_config {
+        ParsedConfiguration::Version4(config) => config.metadata.tables.0.len(),
+        _ => 0,
+    };
+
+    write_parsed_configuration(introspected_config.clone(), &output_path).await?;
+
+    // Restore native queries to configuration.json after write
+    if has_native_queries {
+        let count = existing_native_queries.as_object().map(|m| m.len()).unwrap_or(0);
+        restore_native_queries_to_config(&output_dir, &existing_native_queries).await?;
+        tracing::info!("✅ Restored {} native queries to configuration.json", count);
+    }
+
+    let config_file = output_path.join("configuration.json");
+    let config_path = config_file.to_string_lossy().to_string();
+
+    Ok((config_path, introspected_config, tables_count))
+}
+
+// Struct to hold foreign key relationship info
+#[derive(Debug, Clone)]
+struct ForeignKeyRelationship {
+    from_table: String,
+    from_column: String,
+    to_table: String,
+    to_column: String,
+    constraint_name: String,
+}
+
+// Query foreign keys from database
+async fn query_foreign_keys(connection_uri: &str) -> anyhow::Result<Vec<ForeignKeyRelationship>> {
+    use sqlx::postgres::PgPoolOptions;
+    use sqlx::Row;
+
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(connection_uri)
+        .await?;
+
+    let query = r#"
+        SELECT
+            tc.table_schema || '_' || tc.table_name as from_table,
+            kcu.column_name as from_column,
+            ccu.table_schema || '_' || ccu.table_name AS to_table,
+            ccu.column_name AS to_column,
+            tc.constraint_name
+        FROM information_schema.table_constraints AS tc
+        JOIN information_schema.key_column_usage AS kcu
+          ON tc.constraint_name = kcu.constraint_name
+          AND tc.table_schema = kcu.table_schema
+        JOIN information_schema.constraint_column_usage AS ccu
+          ON ccu.constraint_name = tc.constraint_name
+          AND ccu.table_schema = tc.table_schema
+        WHERE tc.constraint_type = 'FOREIGN KEY'
+          AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
+    "#;
+
+    let rows = sqlx::query(query).fetch_all(&pool).await?;
+
+    let mut relationships = Vec::new();
+    for row in rows {
+        relationships.push(ForeignKeyRelationship {
+            from_table: row.get("from_table"),
+            from_column: row.get("from_column"),
+            to_table: row.get("to_table"),
+            to_column: row.get("to_column"),
+            constraint_name: row.get("constraint_name"),
+        });
+    }
+
+    pool.close().await;
+
+    tracing::info!("Found {} foreign key relationships", relationships.len());
+    Ok(relationships)
+}
+
+pub async fn generate_complete_metadata(
+    config: &ndc_postgres_configuration::ParsedConfiguration,
+    output_dir: &str,
+    include_tables: &[String],
+    connection_uri: &str,
+) -> anyhow::Result<String> {
+    use serde_json::json;
+    use std::collections::{HashSet, HashMap};
+
+    tracing::info!("🚀 Generating COMPLETE metadata with Query/Mutation/Subscription support");
+
+    let full_config = match config {
+        ndc_postgres_configuration::ParsedConfiguration::Version4(c) => c,
+        _ => anyhow::bail!("Only Version4 configuration is supported"),
+    };
+
+    let all_tables = &full_config.metadata.tables.0;
+
+    // Query foreign keys from database
+    let foreign_keys = query_foreign_keys(connection_uri).await?;
+
+    // Build relationship mapping: table_name -> Vec<(relationship_name, target_type_name)>
+    // This will be used when generating BooleanExpressionType for each table
+    let mut table_relationships: HashMap<String, Vec<(String, String)>> = HashMap::new();
+
+    // Build a map to check uniqueness constraints for determining one-to-one vs one-to-many
+    let all_tables_map = &full_config.metadata.tables.0;
+    let mut unique_columns_map: HashMap<String, HashSet<String>> = HashMap::new();
+    for (table_name, table_info) in all_tables_map.iter() {
+        let table_name_str = table_name.as_str().to_string();
+        let mut unique_cols = HashSet::new();
+        for (_, constraint) in &table_info.uniqueness_constraints.0 {
+            if constraint.0.len() == 1 {
+                if let Some(col_name) = constraint.0.first() {
+                    unique_cols.insert(col_name.as_str().to_string());
+                }
+            }
+        }
+        unique_columns_map.insert(table_name_str, unique_cols);
+    }
+
+    // Track which (from_table, to_table) pairs we've already created reverse relationships for
+    let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
+
+    for fk in &foreign_keys {
+        let from_table = &fk.from_table;
+        let to_table = &fk.to_table;
+        let from_type_name = to_pascal_case(from_table);
+        let to_type_name = to_pascal_case(to_table);
+
+        // Forward relationship: from_table -> to_table (based on column name)
+        let base_relationship_name = if fk.from_column.ends_with("_id") {
+            to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
+        } else if fk.from_column.ends_with("_by") {
+            format!("{}User", to_camel_case(&fk.from_column))
+        } else {
+            to_camel_case(&fk.from_column)
+        };
+
+        // Store forward relationship: from_table -> (relationship_name, target_type_name)
+        table_relationships
+            .entry(from_table.clone())
+            .or_insert_with(Vec::new)
+            .push((base_relationship_name, to_type_name.clone()));
+
+        // Reverse relationship: to_table -> from_table (ONE per table pair, not per FK)
+        let pair_key = (from_table.clone(), to_table.clone());
+        if !reverse_rels_created.contains(&pair_key) {
+            let simple_rel_name = to_camel_case(from_table);
+            table_relationships
+                .entry(to_table.clone())
+                .or_insert_with(Vec::new)
+                .push((simple_rel_name, from_type_name.clone()));
+            reverse_rels_created.insert(pair_key);
+        }
+    }
+
+    tracing::info!("Built relationship mappings for {} tables from {} foreign keys",
+        table_relationships.len(), foreign_keys.len());
+
+    // Log sample tables with relationships
+    for (table, rels) in table_relationships.iter().take(3) {
+        tracing::info!("  Sample: Table '{}' has {} relationships", table, rels.len());
+    }
+
+    // Process ALL tables by default, or only specified tables if include_tables is provided
+    let tables_to_process: Vec<_> = if !include_tables.is_empty() {
+        // Strip schema prefix from include_tables for matching
+        // e.g., "flexcore.flex_users" -> "flex_users"
+        let normalized_include_tables: Vec<String> = include_tables
+            .iter()
+            .map(|t| {
+                if let Some(dot_pos) = t.rfind('.') {
+                    t[(dot_pos + 1)..].to_string()
+                } else {
+                    t.clone()
+                }
+            })
+            .collect();
+
+        tracing::info!("Normalized include tables (stripped schema): {:?}", normalized_include_tables);
+
+        all_tables
+            .iter()
+            .filter(|(name, _)| normalized_include_tables.contains(&name.as_str().to_string()))
+            .collect()
+    } else {
+        // ✅ Take ALL tables - no limit
+        all_tables.iter().collect()
+    };
+
+    tracing::info!(
+        "Generating COMPLETE production-ready metadata for {} tables (out of {} total)",
+        tables_to_process.len(),
+        all_tables.len()
+    );
+
+    let mut used_scalar_types = HashSet::new();
+    for (_, table_info) in tables_to_process.iter() {
+        for (col_name, col_info) in &table_info.columns {
+            if let ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) =
+                &col_info.r#type
+            {
+                let scalar_str = scalar.as_str().to_string();
+                tracing::debug!("Column {} has scalar type: {}", col_name.as_str(), scalar_str);
+                used_scalar_types.insert(scalar_str);
+            }
+        }
+    }
+
+    let mut objects = Vec::new();
+
+    // BUILD COMPLETE NDC SCHEMA from metadata
+    let metadata = &full_config.metadata;
+
+    // Build scalar_types - for now use EMPTY aggregate_functions and comparison_operators
+    // (matching the working v0.2 example format)
+    let mut ndc_scalar_types = serde_json::Map::new();
+    for (scalar_name, scalar_info) in &metadata.scalar_types.0 {
+        // Map TypeRepresentation correctly
+        let representation = if let Some(ref type_rep) = scalar_info.type_representation {
+            map_type_representation_from_ndc_config(type_rep)
+        } else {
+            json!({"type": "string"})
+        };
+
+        // Add basic comparison operators for relationships to work
+        let comparison_operators = json!({
+            "_eq": {
+                "type": "equal",
+                "argument_type": {
+                    "type": "named",
+                    "name": scalar_name.as_str()
+                }
+            },
+            "_neq": {
+                "type": "custom",
+                "argument_type": {
+                    "type": "named",
+                    "name": scalar_name.as_str()
+                }
+            }
+        });
+
+        // Add aggregate functions for numeric types
+        // NDC v0.2: Custom variant needs result_type, Max/Min don't
+        // ALL types support count_distinct, min, max
+        let aggregate_functions = if matches!(scalar_name.as_str(),
+            "int2" | "int4" | "int8" | "float4" | "float8" | "numeric"
+        ) {
+            let result_type = json!({"type": "named", "name": scalar_name.as_str()});
+            json!({
+                "sum": {"type": "custom", "result_type": result_type},
+                "avg": {"type": "custom", "result_type": result_type},
+                "min": {"type": "min"},
+                "max": {"type": "max"},
+                "stddev": {"type": "custom", "result_type": result_type},
+                "stddev_pop": {"type": "custom", "result_type": result_type},
+                "stddev_samp": {"type": "custom", "result_type": result_type},
+                "var_pop": {"type": "custom", "result_type": result_type},
+                "var_samp": {"type": "custom", "result_type": result_type},
+                "variance": {"type": "custom", "result_type": result_type},
+                "count_distinct": {"type": "custom", "result_type": json!({"type": "named", "name": "int4"})}
+            })
+        } else {
+            // Non-numeric types: count_distinct, min, max only
+            json!({
+                "count_distinct": {"type": "custom", "result_type": json!({"type": "named", "name": "int4"})},
+                "min": {"type": "min"},
+                "max": {"type": "max"}
+            })
+        };
+
+        ndc_scalar_types.insert(scalar_name.as_str().to_string(), json!({
+            "representation": representation,
+            "aggregate_functions": aggregate_functions,
+            "comparison_operators": comparison_operators
+        }));
+    }
+
+    // Build collections, object_types, and procedures for mutations
+    let mut ndc_collections = Vec::new();
+    let mut ndc_object_types = serde_json::Map::new();
+    let mut ndc_procedures = Vec::new();
+
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str();
+
+        // Build fields for NDC object type
+        let mut ndc_fields = serde_json::Map::new();
+        for (col_name, col_info) in &table_info.columns {
+            // For NDC schema, field type is the Type object itself, not wrapped
+            let field_type = column_to_ndc_type(col_info);
+            ndc_fields.insert(col_name.as_str().to_string(), json!({
+                "type": field_type,
+                "description": col_info.description
+            }));
+        }
+
+        ndc_object_types.insert(table_name_str.to_string(), json!({
+            "description": table_info.description,
+            "fields": ndc_fields.clone(),
+            "foreign_keys": {}
+        }));
+
+        // Build uniqueness_constraints from metadata
+        let uniqueness_constraints: serde_json::Map<String, serde_json::Value> = table_info
+            .uniqueness_constraints
+            .0
+            .iter()
+            .map(|(constraint_name, constraint)| {
+                (
+                    constraint_name.as_str().to_string(),
+                    json!({
+                        "unique_columns": constraint.0.iter().map(|col| col.as_str()).collect::<Vec<_>>()
+                    })
+                )
+            })
+            .collect();
+
+        ndc_collections.push(json!({
+            "name": table_name_str,
+            "description": table_info.description,
+            "arguments": {},
+            "type": table_name_str,
+            "uniqueness_constraints": uniqueness_constraints,
+            "foreign_keys": {}
+        }));
+
+        // Build mutation procedures (insert, update, delete)
+        // Use table type directly instead of separate input types
+
+        // 1. INSERT procedure
+        ndc_procedures.push(json!({
+            "name": format!("insert_{}", table_name_str),
+            "description": format!("Insert rows into {}", table_name_str),
+            "arguments": {
+                "objects": {
+                    "type": {
+                        "type": "array",
+                        "element_type": {
+                            "type": "named",
+                            "name": table_name_str  // Array of table type
+                        }
+                    }
+                }
+            },
+            "result_type": {
+                "type": "array",
+                "element_type": {
+                    "type": "named",
+                    "name": table_name_str
+                }
+            }
+        }));
+
+        // 2. UPDATE and DELETE procedures (only if table has primary key)
+        if let Some(pk_col) = get_primary_key_column(table_info) {
+            let pk_type = get_column_scalar_type(table_info, &pk_col);
+
+            // Check mutations_version from config to determine argument names
+            let (pk_arg_name, update_arg_name) = match full_config.mutations_version {
+                Some(MutationsVersion::V2) => {
+                    // v2: use key_ prefix for pk and update_columns for update data
+                    (format!("key_{}", pk_col), "update_columns".to_string())
+                },
+                _ => {
+                    // v1 or None: use plain pk name and _set
+                    (pk_col.clone(), "_set".to_string())
+                }
+            };
+
+            // UPDATE procedure - use table type directly
+            ndc_procedures.push(json!({
+                "name": format!("update_{}_by_{}", table_name_str, pk_col),
+                "description": format!("Update rows in {} by {}", table_name_str, pk_col),
+                "arguments": {
+                    pk_arg_name.clone(): {
+                        "type": {
+                            "type": "named",
+                            "name": pk_type.clone()
+                        }
+                    },
+                    update_arg_name: {
+                        "type": {
+                            "type": "named",
+                            "name": table_name_str  // Use table type directly
+                        }
+                    }
+                },
+                "result_type": {
+                    "type": "array",
+                    "element_type": {
+                        "type": "named",
+                        "name": table_name_str
+                    }
+                }
+            }));
+
+            // DELETE procedure
+            ndc_procedures.push(json!({
+                "name": format!("delete_{}_by_{}", table_name_str, pk_col),
+                "description": format!("Delete a row from {} by {}", table_name_str, pk_col),
+                "arguments": {
+                    pk_arg_name: {
+                        "type": {
+                            "type": "named",
+                            "name": pk_type
+                        }
+                    }
+                },
+                "result_type": {
+                    "type": "nullable",
+                    "underlying_type": {
+                        "type": "named",
+                        "name": table_name_str
+                    }
+                }
+            }));
+        }
+    }
+
+    tracing::info!(
+        "Built COMPLETE schema: {} scalar types, {} object types, {} collections, {} procedures",
+        ndc_scalar_types.len(),
+        ndc_object_types.len(),
+        ndc_collections.len(),
+        ndc_procedures.len()
+    );
+
+    // Add DataConnectorLink with COMPLETE schema including mutations and subscriptions
+    // Structure follows VersionedSchemaAndCapabilities::V02
+    objects.push(json!({
+        "kind": "DataConnectorLink",
+        "version": "v1",
+        "definition": {
+            "name": "postgres",
+            "url": {
+                "singleUrl": {
+                    "value": "http://postgres:8080"
+                }
+            },
+            "schema": {
+                "version": "v0.2",
+                "schema": {
+                    "scalar_types": ndc_scalar_types,
+                    "object_types": ndc_object_types,
+                    "collections": ndc_collections,
+                    "functions": [],
+                    "procedures": ndc_procedures
+                },
+                "capabilities": {
+                    "version": "0.2.0",
+                    "capabilities": {
+                        "query": {
+                            "variables": {},
+                            "nested_fields": {},
+                            "aggregates": {}
+                        },
+                        "mutation": {
+                            "transactional": {}
+                        },
+                        "relationships": {
+                            "relation_comparisons": {},
+                            "order_by_aggregate": {}
+                        }
+                    }
+                }
+            }
+        }
+    }));
+
+    // Add ScalarTypes, DataConnectorScalarRepresentation, and BooleanExpressionType for each scalar
+    // IMPORTANT: Generate BooleanExpressionType for scalars BEFORE using them in object comparableFields
+    tracing::info!("Generating {} unique scalar types: {:?}", used_scalar_types.len(), used_scalar_types);
+
+    // First collect unique GraphQL scalar types to avoid duplicates (varchar/text/bpchar all map to String)
+    let mut graphql_scalar_types_generated: HashSet<String> = HashSet::new();
+    let mut bool_exp_generated: HashSet<String> = HashSet::new();
+    let mut aggregate_exp_generated: HashSet<String> = HashSet::new();
+
+    for db_scalar_type in &used_scalar_types {
+        // Map database scalar type to GraphQL scalar type
+        // For aggregation, we need unique names per DB type to have correct mappings
+        let graphql_scalar_type = match db_scalar_type.as_str() {
+            "varchar" => "Varchar".to_string(),
+            "text" => "Text".to_string(),
+            "char" => "Char".to_string(),
+            "bpchar" => "Bpchar".to_string(),
+            "int2" => "Int2".to_string(),
+            "int4" => "Int4".to_string(),
+            "int8" => "Int8".to_string(),
+            "bool" => "Boolean".to_string(),
+            "float4" => "Float4".to_string(),
+            "float8" => "Float8".to_string(),
+            "numeric" => "Numeric".to_string(),
+            "money" => "Money".to_string(),
+            "timestamptz" => "Timestamptz".to_string(),
+            "timestamp" => "Timestamp".to_string(),
+            "date" => "Date".to_string(),
+            "time" => "Time".to_string(),
+            "timetz" => "Timetz".to_string(),
+            "uuid" => "Uuid".to_string(),
+            "json" => "Json".to_string(),
+            "jsonb" => "Jsonb".to_string(),
+            "bytea" => "Bytea".to_string(),
+            "tsvector" => "Tsvector".to_string(),
+            "ltree" => "Ltree".to_string(),
+            _ => to_pascal_case(db_scalar_type.as_str())
+        };
+
+        // ScalarType definition - generate once per unique GraphQL type
+        if graphql_scalar_types_generated.insert(graphql_scalar_type.clone()) {
+            objects.push(json!({
+                "kind": "ScalarType",
+                "version": "v1",
+                "definition": {
+                    "name": graphql_scalar_type,
+                    "graphql": {
+                        "typeName": graphql_scalar_type
+                    }
+                }
+            }));
+        }
+
+        // Generate BooleanExpressionType using GraphQL type name (StringBoolExp not varcharBoolExp)
+        // Only generate once per unique GraphQL type (varchar/text/bpchar all share StringBoolExp)
+        let bool_exp_name = format!("{}BoolExp", graphql_scalar_type);
+        if bool_exp_generated.insert(graphql_scalar_type.clone()) {
+            objects.push(json!({
+                "kind": "BooleanExpressionType",
+                "version": "v1",
+                "definition": {
+                    "name": &bool_exp_name,
+                    "operand": {
+                        "scalar": {
+                            "type": graphql_scalar_type,
+                            "comparisonOperators": [
+                                {"name": "_eq", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_neq", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_gt", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_gte", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_lt", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_lte", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_in", "argumentType": format!("[{}!]!", graphql_scalar_type)},
+                                {"name": "_nin", "argumentType": format!("[{}!]!", graphql_scalar_type)},
+                                {"name": "_like", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_nlike", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_ilike", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_nilike", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_regex", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_nregex", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_iregex", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "_niregex", "argumentType": format!("{}!", graphql_scalar_type)},
+                                {"name": "starts_with", "argumentType": format!("{}!", graphql_scalar_type)}
+                            ],
+                            "dataConnectorOperatorMapping": [
+                                {
+                                    "dataConnectorName": "postgres",
+                                    "dataConnectorScalarType": db_scalar_type,
+                                    "operatorMapping": {}
+                                }
+                            ]
+                        }
+                    },
+                    "logicalOperators": {"enable": true},
+                    "isNull": {"enable": true},
+                    "graphql": {
+                        "typeName": &bool_exp_name
+                    }
+                }
+            }));
+        }
+
+        // Generate AggregateExpression for ALL scalar types
+        // Numeric types: sum, avg, min, max, stddev, variance, etc.
+        // Non-numeric types: only min, max (plus _count and _count_distinct which are always available)
+        let is_numeric_scalar = matches!(graphql_scalar_type.as_str(),
+            "Int2" | "Int4" | "Int8" | "Float4" | "Float8" | "Numeric"
+        );
+
+        let aggregate_exp_name = format!("{}AggregateExp", graphql_scalar_type);
+        if aggregate_exp_generated.insert(graphql_scalar_type.clone()) {
+            let (aggregation_functions, function_mapping) = if is_numeric_scalar {
+                // Numeric types: full aggregation support
+                (
+                    json!([
+                        {"name": "sum", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "avg", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "min", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "max", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "stddev", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "stddev_pop", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "stddev_samp", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "var_pop", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "var_samp", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "variance", "returnType": format!("{}!", graphql_scalar_type)}
+                    ]),
+                    json!({
+                        "sum": {"name": "sum"},
+                        "avg": {"name": "avg"},
+                        "min": {"name": "min"},
+                        "max": {"name": "max"},
+                        "stddev": {"name": "stddev"},
+                        "stddev_pop": {"name": "stddev_pop"},
+                        "stddev_samp": {"name": "stddev_samp"},
+                        "var_pop": {"name": "var_pop"},
+                        "var_samp": {"name": "var_samp"},
+                        "variance": {"name": "variance"},
+                        "count_distinct": {"name": "count_distinct"}
+                    })
+                )
+            } else {
+                // Non-numeric types: only min, max, count_distinct
+                (
+                    json!([
+                        {"name": "min", "returnType": format!("{}!", graphql_scalar_type)},
+                        {"name": "max", "returnType": format!("{}!", graphql_scalar_type)}
+                    ]),
+                    json!({
+                        "min": {"name": "min"},
+                        "max": {"name": "max"},
+                        "count_distinct": {"name": "count_distinct"}
+                    })
+                )
+            };
+
+            objects.push(json!({
+                "kind": "AggregateExpression",
+                "version": "v1",
+                "definition": {
+                    "name": &aggregate_exp_name,
+                    "operand": {
+                        "scalar": {
+                            "aggregatedType": graphql_scalar_type,
+                            "aggregationFunctions": aggregation_functions,
+                            "dataConnectorAggregationFunctionMapping": [
+                                {
+                                    "dataConnectorName": "postgres",
+                                    "dataConnectorScalarType": db_scalar_type,
+                                    "functionMapping": function_mapping
+                                }
+                            ]
+                        }
+                    },
+                    "count": {
+                        "enable": true
+                    },
+                    "countDistinct": {
+                        "enable": true
+                    },
+                    "graphql": {
+                        "selectTypeName": format!("{}AggregateSelection", graphql_scalar_type)
+                    }
+                }
+            }));
+        }
+
+        // DataConnectorScalarRepresentation - note the DIFFERENT name than BoolExp
+        let comparison_exp_name = format!("{}ComparisonExp", db_scalar_type);
+        objects.push(json!({
+            "kind": "DataConnectorScalarRepresentation",
+            "version": "v1",
+            "definition": {
+                "dataConnectorName": "postgres",
+                "dataConnectorScalarType": db_scalar_type,
+                "representation": graphql_scalar_type,
+                "graphql": {
+                    "comparisonExpressionTypeName": comparison_exp_name
+                }
+            }
+        }));
+    }
+
+    // Generate Scalar OrderByExpressions for all scalar types used
+    // These MUST be generated BEFORE Object OrderByExpressions so they can be referenced
+    tracing::info!("Generating Scalar OrderByExpressions for {} unique scalar types", used_scalar_types.len());
+    let mut scalar_order_by_generated: HashSet<String> = HashSet::new();
+    for db_scalar_type in &used_scalar_types {
+        // Map database scalar type to GraphQL scalar type - MUST match scalar generation mapping
+        let graphql_scalar = match db_scalar_type.as_str() {
+            "varchar" => "Varchar".to_string(),
+            "text" => "Text".to_string(),
+            "char" => "Char".to_string(),
+            "bpchar" => "Bpchar".to_string(),
+            "int2" => "Int2".to_string(),
+            "int4" => "Int4".to_string(),
+            "int8" => "Int8".to_string(),
+            "bool" => "Boolean".to_string(),
+            "float4" => "Float4".to_string(),
+            "float8" => "Float8".to_string(),
+            "numeric" => "Numeric".to_string(),
+            "money" => "Money".to_string(),
+            "timestamptz" => "Timestamptz".to_string(),
+            "timestamp" => "Timestamp".to_string(),
+            "date" => "Date".to_string(),
+            "time" => "Time".to_string(),
+            "timetz" => "Timetz".to_string(),
+            "uuid" => "Uuid".to_string(),
+            "json" => "Json".to_string(),
+            "jsonb" => "Jsonb".to_string(),
+            "bytea" => "Bytea".to_string(),
+            "tsvector" => "Tsvector".to_string(),
+            "ltree" => "Ltree".to_string(),
+            _ => to_pascal_case(db_scalar_type.as_str())
+        };
+
+        // Only generate once per unique GraphQL scalar type
+        if scalar_order_by_generated.insert(graphql_scalar.clone()) {
+            let scalar_order_by_name = format!("{}OrderBy", graphql_scalar);
+            objects.push(json!({
+                "kind": "OrderByExpression",
+                "version": "v1",
+                "definition": {
+                    "name": &scalar_order_by_name,
+                    "operand": {
+                        "scalar": {
+                            "orderedType": graphql_scalar,
+                            "enableOrderByDirections": {
+                                "enableAll": true
+                            }
+                        }
+                    },
+                    "graphql": {
+                        "expressionTypeName": &scalar_order_by_name
+                    }
+                }
+            }));
+        }
+    }
+    tracing::info!("✅ Generated {} Scalar OrderByExpressions", scalar_order_by_generated.len());
+
+    // Build a set of processed table names (in PascalCase) to filter relationships
+    // This is used when generating comparableRelationships to ensure we only reference
+    // tables that have corresponding BooleanExpressionTypes
+    let processed_type_names: HashSet<String> = tables_to_process
+        .iter()
+        .map(|(name, _)| to_pascal_case(name.as_str()))
+        .collect();
+
+    tracing::info!("Processed type names for relationship filtering: {} types", processed_type_names.len());
+
+    // Build a map of relationships for each table from foreign keys
+    // This allows us to populate comparableRelationships in BooleanExpressionType
+    let mut table_relationships: HashMap<String, Vec<(String, String)>> = HashMap::new();
+
+    let table_names_set: HashSet<String> = tables_to_process
+        .iter()
+        .map(|(name, _)| name.as_str().to_string())
+        .collect();
+
+    // Track reverse relationships to avoid duplicates (one per table pair)
+    let mut reverse_rels_tracked: HashSet<(String, String)> = HashSet::new();
+
+    for fk in &foreign_keys {
+        // Only process relationships for tables we're including
+        if !table_names_set.contains(&fk.from_table) || !table_names_set.contains(&fk.to_table) {
+            continue;
+        }
+
+        let from_type_name = to_pascal_case(&fk.from_table);
+        let to_type_name = to_pascal_case(&fk.to_table);
+
+        // FORWARD RELATIONSHIP: from_table -> to_table
+        let base_relationship_name = if fk.from_column.ends_with("_id") {
+            to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
+        } else if fk.from_column.ends_with("_by") {
+            format!("{}User", to_camel_case(&fk.from_column))
+        } else {
+            to_camel_case(&fk.from_column)
+        };
+
+        // Check for field name conflicts and add "Rel" suffix if needed
+        let relationship_name = {
+            let from_table_info = tables_to_process.iter()
+                .find(|(name, _)| name.as_str() == &fk.from_table)
+                .map(|(_, info)| info);
+
+            if let Some(table_info) = from_table_info {
+                let field_names: Vec<String> = table_info.columns.keys()
+                    .map(|k| to_camel_case(k.as_str()))
+                    .collect();
+
+                if field_names.contains(&base_relationship_name) {
+                    format!("{}Rel", base_relationship_name)
+                } else {
+                    base_relationship_name
+                }
+            } else {
+                base_relationship_name
+            }
+        };
+
+        table_relationships
+            .entry(fk.from_table.clone())
+            .or_insert_with(Vec::new)
+            .push((relationship_name, to_type_name.clone()));
+
+        // REVERSE RELATIONSHIP: to_table -> from_table (one per table pair)
+        let pair_key = (fk.from_table.clone(), fk.to_table.clone());
+        if !reverse_rels_tracked.contains(&pair_key) {
+            let simple_rel_name = to_camel_case(&fk.from_table);
+
+            table_relationships
+                .entry(fk.to_table.clone())
+                .or_insert_with(Vec::new)
+                .push((simple_rel_name, from_type_name));
+
+            reverse_rels_tracked.insert(pair_key);
+        }
+    }
+
+    tracing::info!("Built relationship map for {} tables from {} foreign keys",
+        table_relationships.len(), foreign_keys.len());
+
+    // ObjectTypes, Models, Permissions
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str();
+        let type_name = to_pascal_case(table_name_str);
+
+        let mut fields = Vec::new();
+        for (col_name, col_info) in &table_info.columns {
+            let nullable = match col_info.nullable {
+                ndc_postgres_configuration::version4::metadata::Nullable::NonNullable => "!",
+                ndc_postgres_configuration::version4::metadata::Nullable::Nullable => "",
+            };
+
+            let field_type = match &col_info.r#type {
+                ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => {
+                    // Map database scalar type to GraphQL scalar type - MUST match scalar generation mapping
+                    let db_scalar = scalar.as_str();
+                    let graphql_scalar = match db_scalar {
+                        "varchar" => "Varchar",
+                        "text" => "Text",
+                        "char" => "Char",
+                        "bpchar" => "Bpchar",
+                        "int2" => "Int2",
+                        "int4" => "Int4",
+                        "int8" => "Int8",
+                        "bool" => "Boolean",
+                        "float4" => "Float4",
+                        "float8" => "Float8",
+                        "numeric" => "Numeric",
+                        "money" => "Money",
+                        "timestamptz" => "Timestamptz",
+                        "timestamp" => "Timestamp",
+                        "date" => "Date",
+                        "time" => "Time",
+                        "timetz" => "Timetz",
+                        "uuid" => "Uuid",
+                        "json" => "Json",
+                        "jsonb" => "Jsonb",
+                        "bytea" => "Bytea",
+                        "tsvector" => "Tsvector",
+                        "ltree" => "Ltree",
+                        _ => &to_pascal_case(db_scalar)
+                    };
+                    format!("{}{}", graphql_scalar, nullable)
+                }
+                _ => format!("Varchar{}", nullable),  // Unknown types default to Varchar
+            };
+
+            // Convert snake_case column names to camelCase for GraphQL
+            let graphql_field_name = to_camel_case(col_name.as_str());
+
+            fields.push(json!({
+                "name": graphql_field_name,
+                "type": field_type
+            }));
+        }
+
+        // ObjectType WITH dataConnectorTypeMapping (for output/queries)
+        objects.push(json!({
+            "kind": "ObjectType",
+            "version": "v1",
+            "definition": {
+                "name": type_name,
+                "graphql": {
+                    "typeName": to_camel_case(&type_name)
+                },
+                "fields": fields.clone(),
+                "dataConnectorTypeMapping": [
+                    {
+                        "dataConnectorName": "postgres",
+                        "dataConnectorObjectType": table_name_str,
+                        "fieldMapping": table_info.columns.iter().map(|(col_name, _)| {
+                            // Map GraphQL camelCase field name to database snake_case column name
+                            let graphql_field_name = to_camel_case(col_name.as_str());
+                            (graphql_field_name, json!({
+                                "column": {
+                                    "name": col_name.as_str()
+                                }
+                            }))
+                        }).collect::<serde_json::Map<String, serde_json::Value>>()
+                    }
+                ]
+            }
+        }));
+
+        // Input ObjectType (for mutation arguments)
+        // This ObjectType needs dataConnectorTypeMapping for engine to resolve field mappings during mutation execution
+        let input_type_name = format!("{}Input", type_name);
+        objects.push(json!({
+            "kind": "ObjectType",
+            "version": "v1",
+            "definition": {
+                "name": &input_type_name,
+                "fields": fields.clone(),
+                "graphql": {
+                    "inputTypeName": to_camel_case(&input_type_name)
+                },
+                "dataConnectorTypeMapping": [
+                    {
+                        "dataConnectorName": "postgres",
+                        "dataConnectorObjectType": table_name_str,
+                        "fieldMapping": table_info.columns.iter().map(|(col_name, _)| {
+                            // Map GraphQL camelCase field name to database snake_case column name
+                            let graphql_field_name = to_camel_case(col_name.as_str());
+                            (graphql_field_name, json!({
+                                "column": {
+                                    "name": col_name.as_str()
+                                }
+                            }))
+                        }).collect::<serde_json::Map<String, serde_json::Value>>()
+                    }
+                ]
+            }
+        }));
+
+        // TypePermissions for Input ObjectType
+        objects.push(json!({
+            "kind": "TypePermissions",
+            "version": "v1",
+            "definition": {
+                "typeName": &input_type_name,
+                "permissions": [{
+                    "role": "admin",
+                    "input": {
+                        "fieldPresets": []
+                    }
+                }]
+            }
+        }));
+
+        objects.push(json!({
+            "kind": "TypePermissions",
+            "version": "v1",
+            "definition": {
+                "typeName": type_name,
+                "permissions": [{
+                    "role": "admin",
+                    "output": {
+                        "allowedFields": table_info.columns.keys()
+                            .map(|k| to_camel_case(k.as_str()))  // Convert to camelCase!
+                            .collect::<Vec<_>>()
+                    }
+                }]
+            }
+        }));
+
+        // Build comparableFields for BooleanExpressionType from all columns
+        let comparable_fields: Vec<serde_json::Value> = table_info.columns.iter().map(|(col_name, col_info)| {
+            // Get database scalar type for this column
+            let db_scalar_type = match &col_info.r#type {
+                ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => {
+                    scalar.as_str()
+                },
+                _ => "varchar"
+            };
+
+            // Map database scalar type to GraphQL scalar type - MUST match scalar generation mapping
+            let graphql_scalar_type = match db_scalar_type {
+                "varchar" => "Varchar",
+                "text" => "Text",
+                "char" => "Char",
+                "bpchar" => "Bpchar",
+                "int2" => "Int2",
+                "int4" => "Int4",
+                "int8" => "Int8",
+                "bool" => "Boolean",
+                "float4" => "Float4",
+                "float8" => "Float8",
+                "numeric" => "Numeric",
+                "money" => "Money",
+                "timestamptz" => "Timestamptz",
+                "timestamp" => "Timestamp",
+                "date" => "Date",
+                "time" => "Time",
+                "timetz" => "Timetz",
+                "uuid" => "Uuid",
+                "json" => "Json",
+                "jsonb" => "Jsonb",
+                "bytea" => "Bytea",
+                "tsvector" => "Tsvector",
+                "ltree" => "Ltree",
+                // For unknown types (enum, custom types), use PascalCase of the db type name
+                _ => &to_pascal_case(db_scalar_type),
+            };
+
+            // Convert column name to camelCase for GraphQL field name
+            let graphql_field_name = to_camel_case(col_name.as_str());
+
+            json!({
+                "fieldName": graphql_field_name,
+                "booleanExpressionType": format!("{}BoolExp", graphql_scalar_type)
+            })
+        }).collect();
+
+        // Build comparableRelationships from the pre-built relationship map
+        // Relationship names are now synced with conflict resolution logic applied in map building
+        let comparable_relationships: Vec<serde_json::Value> = table_relationships
+            .get(table_name_str)
+            .map(|rels| {
+                tracing::info!("✅ Found {} relationships for table {}", rels.len(), table_name_str);
+                rels.iter()
+                    .map(|(rel_name, target_type)| {
+                        json!({
+                            "relationshipName": rel_name,
+                            "booleanExpressionType": format!("{}BoolExp", target_type)
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|| {
+                tracing::warn!("⚠️  No relationships found in map for table: {}", table_name_str);
+                Vec::new()
+            });
+
+        objects.push(json!({
+            "kind": "BooleanExpressionType",
+            "version": "v1",
+            "definition": {
+                "name": format!("{}BoolExp", type_name),
+                "operand": {
+                    "object": {
+                        "type": type_name,
+                        "comparableFields": comparable_fields,
+                        "comparableRelationships": comparable_relationships
+                    }
+                },
+                "logicalOperators": { "enable": true },
+                "isNull": { "enable": true },
+                "graphql": {
+                    "typeName": format!("{}BoolExp", type_name)
+                }
+            }
+        }));
+
+        // Build orderableFields for OrderByExpression (each field references a scalar OrderByExpression)
+        let orderable_fields: Vec<serde_json::Value> = table_info.columns.iter().map(|(col_name, col_info)| {
+            let graphql_field_name = to_camel_case(col_name.as_str());
+
+            // Get the GraphQL scalar type for this column
+            let db_scalar_type = match &col_info.r#type {
+                ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => scalar.as_str(),
+                _ => "varchar"
+            };
+
+            let graphql_scalar_type = match db_scalar_type {
+                "varchar" => "Varchar",
+                "text" => "Text",
+                "char" => "Char",
+                "bpchar" => "Bpchar",
+                "int2" => "Int2",
+                "int4" => "Int4",
+                "int8" => "Int8",
+                "bool" => "Boolean",
+                "float4" => "Float4",
+                "float8" => "Float8",
+                "numeric" => "Numeric",
+                "money" => "Money",
+                "timestamptz" => "Timestamptz",
+                "timestamp" => "Timestamp",
+                "date" => "Date",
+                "time" => "Time",
+                "timetz" => "Timetz",
+                "uuid" => "Uuid",
+                "json" => "Json",
+                "jsonb" => "Jsonb",
+                "bytea" => "Bytea",
+                "tsvector" => "Tsvector",
+                "ltree" => "Ltree",
+                // For unknown types (enum, custom types), use PascalCase of the db type name
+                _ => &to_pascal_case(db_scalar_type),
+            };
+
+            // Reference the scalar OrderByExpression
+            let scalar_order_by_name = format!("{}OrderBy", graphql_scalar_type);
+
+            json!({
+                "fieldName": graphql_field_name,
+                "orderByExpression": scalar_order_by_name
+            })
+        }).collect();
+
+        // OrderByExpression for this model - only generate if table has orderable fields
+        let order_by_expression_name = format!("{}OrderBy", type_name);
+        let has_orderable_fields = !orderable_fields.is_empty();
+
+        if has_orderable_fields {
+            tracing::info!("✅ Generating Object OrderByExpression {} with {} fields at object index {}",
+                &order_by_expression_name, orderable_fields.len(), objects.len());
+            objects.push(json!({
+                "kind": "OrderByExpression",
+                "version": "v1",
+                "definition": {
+                    "name": &order_by_expression_name,
+                    "operand": {
+                        "object": {
+                            "orderedType": type_name,
+                            "orderableFields": orderable_fields,
+                            "orderableRelationships": []
+                        }
+                    },
+                    "graphql": {
+                        "expressionTypeName": &order_by_expression_name
+                    }
+                }
+            }));
+        } else {
+            tracing::warn!("⚠️  Skipping OrderByExpression for {} - no orderable fields (would be at index {})",
+                type_name, objects.len());
+        }
+
+        // Generate AggregateExpression for this model
+        let aggregate_expression_name = format!("{}AggregateExp", type_name);
+
+        // Build aggregatable fields - INCLUDE ALL FIELDS, not just numeric ones
+        // Numeric fields get aggregateExpression reference, non-numeric fields appear without aggregation
+        let aggregatable_fields: Vec<serde_json::Value> = table_info.columns.iter().filter_map(|(col_name, col_info)| {
+            let db_scalar_type = match &col_info.r#type {
+                ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => scalar.as_str(),
+                _ => return None  // Skip non-scalar types
+            };
+
+            let graphql_field_name = to_camel_case(col_name.as_str());
+
+            // Map database scalar type to GraphQL scalar type - MUST MATCH the mapping in scalar type generation
+            let graphql_scalar_type_str = match db_scalar_type {
+                "varchar" => "Varchar".to_string(),
+                "text" => "Text".to_string(),
+                "char" => "Char".to_string(),
+                "bpchar" => "Bpchar".to_string(),
+                "int2" => "Int2".to_string(),
+                "int4" => "Int4".to_string(),
+                "int8" => "Int8".to_string(),
+                "bool" => "Boolean".to_string(),
+                "float4" => "Float4".to_string(),
+                "float8" => "Float8".to_string(),
+                "numeric" => "Numeric".to_string(),
+                "money" => "Money".to_string(),
+                "timestamptz" => "Timestamptz".to_string(),
+                "timestamp" => "Timestamp".to_string(),
+                "date" => "Date".to_string(),
+                "time" => "Time".to_string(),
+                "timetz" => "Timetz".to_string(),
+                "uuid" => "Uuid".to_string(),
+                "json" => "Json".to_string(),
+                "jsonb" => "Jsonb".to_string(),
+                "bytea" => "Bytea".to_string(),
+                "tsvector" => "Tsvector".to_string(),
+                "ltree" => "Ltree".to_string(),
+                _ => to_pascal_case(db_scalar_type)
+            };
+
+            let scalar_aggregate_exp = format!("{}AggregateExp", graphql_scalar_type_str);
+
+            // ALL fields appear in aggregatableFields with their corresponding AggregateExpression
+            Some(json!({
+                "fieldName": graphql_field_name,
+                "aggregateExpression": scalar_aggregate_exp
+            }))
+        }).collect();
+
+        tracing::info!("✅ Generating AggregateExpression {} with {} aggregatable fields",
+            &aggregate_expression_name, aggregatable_fields.len());
+
+        objects.push(json!({
+            "kind": "AggregateExpression",
+            "version": "v1",
+            "definition": {
+                "name": &aggregate_expression_name,
+                "operand": {
+                    "object": {
+                        "aggregatedType": type_name,
+                        "aggregatableFields": aggregatable_fields
+                    }
+                },
+                "count": {
+                    "enable": true
+                },
+                "graphql": {
+                    "selectTypeName": format!("{}AggregateSelection", type_name)
+                }
+            }
+        }));
+
+        // Generate GroupByExpression for this model
+        let group_by_expression_name = format!("{}GroupByExp", type_name);
+
+        // Build groupableFields - ALL fields can be used as GROUP BY keys
+        let groupable_fields: Vec<serde_json::Value> = table_info.columns.iter().filter_map(|(col_name, col_info)| {
+            let graphql_field_name = to_camel_case(col_name.as_str());
+
+            // Get field type with nullability
+            let nullable = match col_info.nullable {
+                ndc_postgres_configuration::version4::metadata::Nullable::NonNullable => "!",
+                ndc_postgres_configuration::version4::metadata::Nullable::Nullable => "",
+            };
+            let field_type = match &col_info.r#type {
+                ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => {
+                    let db_scalar = scalar.as_str();
+                    let graphql_scalar = match db_scalar {
+                        "varchar" => "Varchar",
+                        "text" => "Text",
+                        "char" => "Char",
+                        "bpchar" => "Bpchar",
+                        "int2" => "Int2",
+                        "int4" => "Int4",
+                        "int8" => "Int8",
+                        "bool" => "Boolean",
+                        "float4" => "Float4",
+                        "float8" => "Float8",
+                        "numeric" => "Numeric",
+                        "money" => "Money",
+                        "timestamptz" => "Timestamptz",
+                        "timestamp" => "Timestamp",
+                        "date" => "Date",
+                        "time" => "Time",
+                        "timetz" => "Timetz",
+                        "uuid" => "Uuid",
+                        "json" => "Json",
+                        "jsonb" => "Jsonb",
+                        "bytea" => "Bytea",
+                        "tsvector" => "Tsvector",
+                        "ltree" => "Ltree",
+                        _ => &to_pascal_case(db_scalar)
+                    };
+                    format!("{}{}", graphql_scalar, nullable)
+                }
+                _ => format!("Varchar{}", nullable),
+            };
+
+            Some(json!({
+                "fieldName": graphql_field_name,
+                "fieldType": field_type
+            }))
+        }).collect();
+
+        tracing::info!("✅ Generating GroupByExpression {} with {} groupable fields",
+            &group_by_expression_name, groupable_fields.len());
+
+        objects.push(json!({
+            "kind": "GroupByExpression",
+            "version": "v1",
+            "definition": {
+                "name": &group_by_expression_name,
+                "operand": {
+                    "object": {
+                        "groupedType": type_name,
+                        "groupableFields": groupable_fields,
+                        "aggregateExpression": &aggregate_expression_name
+                    }
+                },
+                "graphql": {
+                    "selectTypeName": format!("{}GroupByResult", type_name),
+                    "keysTypeName": format!("{}GroupByKeys", type_name),
+                    "aggregatesInputTypeName": format!("{}GroupByAggregatesInput", type_name),
+                    "havingInputTypeName": format!("{}GroupByHavingInput", type_name),
+                    "orderByTypeName": format!("{}GroupByOrderBy", type_name)
+                }
+            }
+        }));
+
+        // Build selectUniques from uniqueness constraints (primary keys and unique constraints)
+        let mut select_uniques = Vec::new();
+        for (constraint_name, constraint_columns) in &table_info.uniqueness_constraints.0 {
+            if !constraint_columns.0.is_empty() {
+                // Convert column names to camelCase for GraphQL
+                let unique_identifier: Vec<String> = constraint_columns
+                    .0
+                    .iter()
+                    .map(|col| to_camel_case(col.as_str()))
+                    .collect();
+
+                // Generate query root field name
+                let cols_vec: Vec<_> = constraint_columns.0.iter().collect();
+                let query_root_field = if cols_vec.len() == 1 {
+                    // Single field: modelNameByFieldName
+                    format!("{}By{}", to_camel_case(table_name_str), to_pascal_case(cols_vec[0].as_str()))
+                } else {
+                    // Multiple fields: modelNameByField1AndField2
+                    let fields_part = cols_vec
+                        .iter()
+                        .map(|col| to_pascal_case(col.as_str()))
+                        .collect::<Vec<_>>()
+                        .join("And");
+                    format!("{}By{}", to_camel_case(table_name_str), fields_part)
+                };
+
+                select_uniques.push(json!({
+                    "queryRootField": query_root_field,
+                    "uniqueIdentifier": unique_identifier,
+                    "description": format!("Select a unique {} by {}", type_name, constraint_columns.0.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(", "))
+                }));
+            }
+        }
+
+        // Build aggregate query configuration
+        let aggregate_expression_name = format!("{}AggregateExp", type_name);
+        let aggregate_config = json!({
+            "queryRootField": format!("{}Aggregate", to_camel_case(table_name_str)),
+            "description": format!("Aggregate data for {}", type_name)
+        });
+
+        // Build groupBy query configuration
+        let group_by_expression_name = format!("{}GroupByExp", type_name);
+        let group_by_config = json!({
+            "queryRootField": format!("{}GroupBy", to_camel_case(table_name_str)),
+            "description": format!("Group and aggregate data for {}", type_name)
+        });
+
+        // Model WITH source - only add orderByExpression if table has orderable fields
+        // Note: filterInputTypeName must be different from BooleanExpressionType's GraphQL typeName
+        // to avoid "multiple graphql types found with the same name" error
+        let mut model_def = json!({
+            "name": type_name,
+            "objectType": type_name,
+            "source": {
+                "dataConnectorName": "postgres",
+                "collection": table_name_str
+            },
+            "filterExpressionType": format!("{}BoolExp", type_name),
+            "aggregateExpression": &aggregate_expression_name,
+            "groupByExpression": &group_by_expression_name,
+            "graphql": {
+                "selectUniques": select_uniques,
+                "selectMany": {
+                    "queryRootField": to_camel_case(table_name_str)
+                },
+                "filterInputTypeName": format!("{}FilterInput", type_name),
+                "aggregate": aggregate_config,
+                "groupBy": group_by_config
+            }
+        });
+
+        // Add orderByExpression field (Model V2 uses this at definition level, not in graphql config)
+        if has_orderable_fields {
+            model_def.as_object_mut().unwrap().insert(
+                "orderByExpression".to_string(),
+                json!(&order_by_expression_name)
+            );
+            // Note: Model V2 does NOT have orderByExpressionType in graphql config
+            // The orderByExpression is specified at the model definition level above
+        }
+
+        objects.push(json!({
+            "kind": "Model",
+            "version": "v2",
+            "definition": model_def
+        }));
+
+        objects.push(json!({
+            "kind": "ModelPermissions",
+            "version": "v1",
+            "definition": {
+                "modelName": type_name,
+                "permissions": [{
+                    "role": "admin",
+                    "select": { "filter": null }
+                }]
+            }
+        }));
+    }
+
+    // Generate Commands (Mutations) for each table
+    tracing::info!("Generating mutation commands for {} tables...", tables_to_process.len());
+    let mut command_count = 0;
+
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str();
+        let type_name = to_pascal_case(table_name_str);
+
+        // Generate wrapper response types for mutations
+        // These match NDC mutation response structure: { returning: [...], affectedRows: Int }
+        let insert_response_type = format!("Insert{}Response", type_name);
+        let update_response_type = format!("Update{}Response", type_name);
+        let delete_response_type = format!("Delete{}Response", type_name);
+
+        // INSERT Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
+        objects.push(json!({
+            "kind": "ObjectType",
+            "version": "v1",
+            "definition": {
+                "name": &insert_response_type,
+                "fields": [
+                    {
+                        "name": "returning",
+                        "type": format!("[{}!]!", type_name)
+                    },
+                    {
+                        "name": "affectedRows",
+                        "type": "Int!"
+                    }
+                ],
+                "graphql": {
+                    "typeName": &insert_response_type
+                }
+            }
+        }));
+
+        // TypePermissions for INSERT Response wrapper type
+        objects.push(json!({
+            "kind": "TypePermissions",
+            "version": "v1",
+            "definition": {
+                "typeName": &insert_response_type,
+                "permissions": [{
+                    "role": "admin",
+                    "output": {
+                        "allowedFields": ["returning", "affectedRows"]
+                    }
+                }]
+            }
+        }));
+
+        // 1. INSERT Command
+        // Note: Argument type uses "Input" suffix - OpenDD will automatically create GraphQL InputType from the base ObjectType
+        objects.push(json!({
+            "kind": "Command",
+            "version": "v1",
+            "definition": {
+                "name": format!("Insert{}", type_name),
+                "outputType": &insert_response_type,
+                "arguments": [{
+                    "name": "objects",
+                    "type": format!("[{}Input!]!", type_name)
+                }],
+                "source": {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorCommand": {
+                        "procedure": format!("insert_{}", table_name_str)
+                    }
+                },
+                "graphql": {
+                    "rootFieldName": format!("insert{}", type_name),
+                    "rootFieldKind": "Mutation"
+                }
+            }
+        }));
+
+        objects.push(json!({
+            "kind": "CommandPermissions",
+            "version": "v1",
+            "definition": {
+                "commandName": format!("Insert{}", type_name),
+                "permissions": [{
+                    "role": "admin",
+                    "allowExecution": true
+                }]
+            }
+        }));
+
+        command_count += 1;
+
+        // 2. UPDATE and DELETE Commands (only if table has primary key)
+        if let Some(pk_col) = get_primary_key_column(table_info) {
+            let pk_scalar_type = get_column_scalar_type(table_info, &pk_col);
+            let pk_graphql_field = to_camel_case(&pk_col);
+
+            // Determine argument names based on mutations_version (same logic as procedures)
+            let (pk_arg_name, update_arg_name, pk_graphql_arg_name, update_graphql_arg_name) = match full_config.mutations_version {
+                Some(MutationsVersion::V2) => {
+                    // v2: use key_ prefix for pk and update_columns for update data
+                    (
+                        format!("key_{}", pk_col),              // procedure arg name
+                        "update_columns".to_string(),           // procedure arg name
+                        format!("key{}", to_pascal_case(&pk_col)), // GraphQL arg name (camelCase)
+                        "updateColumns".to_string(),            // GraphQL arg name (camelCase)
+                    )
+                },
+                _ => {
+                    // v1 or None: use plain pk name and _set
+                    (
+                        pk_col.clone(),
+                        "_set".to_string(),
+                        pk_graphql_field.clone(),
+                        "_set".to_string(),
+                    )
+                }
+            };
+
+            // UPDATE Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
+            objects.push(json!({
+                "kind": "ObjectType",
+                "version": "v1",
+                "definition": {
+                    "name": &update_response_type,
+                    "fields": [
+                        {
+                            "name": "returning",
+                            "type": format!("[{}!]!", type_name)
+                        },
+                        {
+                            "name": "affectedRows",
+                            "type": "Int!"
+                        }
+                    ],
+                    "graphql": {
+                        "typeName": &update_response_type
+                    }
+                }
+            }));
+
+            // TypePermissions for UPDATE Response wrapper type
+            objects.push(json!({
+                "kind": "TypePermissions",
+                "version": "v1",
+                "definition": {
+                    "typeName": &update_response_type,
+                    "permissions": [{
+                        "role": "admin",
+                        "output": {
+                            "allowedFields": ["returning", "affectedRows"]
+                        }
+                    }]
+                }
+            }));
+
+            // UPDATE Command
+            // Note: argument uses "Input" suffix - OpenDD will automatically create GraphQL InputType
+            objects.push(json!({
+                "kind": "Command",
+                "version": "v1",
+                "definition": {
+                    "name": format!("Update{}", type_name),
+                    "outputType": &update_response_type,
+                    "arguments": [
+                        {
+                            "name": pk_graphql_arg_name.clone(),
+                            "type": format!("{}!", pk_scalar_type)
+                        },
+                        {
+                            "name": update_graphql_arg_name.clone(),
+                            "type": format!("{}Input!", type_name)
+                        }
+                    ],
+                    "source": {
+                        "dataConnectorName": "postgres",
+                        "dataConnectorCommand": {
+                            "procedure": format!("update_{}_by_{}", table_name_str, pk_col)
+                        },
+                        "argumentMapping": {
+                            pk_graphql_arg_name.clone(): pk_arg_name.clone(),
+                            update_graphql_arg_name: update_arg_name
+                        }
+                    },
+                    "graphql": {
+                        "rootFieldName": format!("update{}By{}", type_name, to_pascal_case(&pk_col)),
+                        "rootFieldKind": "Mutation"
+                    }
+                }
+            }));
+
+            objects.push(json!({
+                "kind": "CommandPermissions",
+                "version": "v1",
+                "definition": {
+                    "commandName": format!("Update{}", type_name),
+                    "permissions": [{
+                        "role": "admin",
+                        "allowExecution": true
+                    }]
+                }
+            }));
+
+            command_count += 1;
+
+            // DELETE Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
+            objects.push(json!({
+                "kind": "ObjectType",
+                "version": "v1",
+                "definition": {
+                    "name": &delete_response_type,
+                    "fields": [
+                        {
+                            "name": "returning",
+                            "type": format!("[{}!]!", type_name)
+                        },
+                        {
+                            "name": "affectedRows",
+                            "type": "Int!"
+                        }
+                    ],
+                    "graphql": {
+                        "typeName": &delete_response_type
+                    }
+                }
+            }));
+
+            // TypePermissions for DELETE Response wrapper type
+            objects.push(json!({
+                "kind": "TypePermissions",
+                "version": "v1",
+                "definition": {
+                    "typeName": &delete_response_type,
+                    "permissions": [{
+                        "role": "admin",
+                        "output": {
+                            "allowedFields": ["returning", "affectedRows"]
+                        }
+                    }]
+                }
+            }));
+
+            // DELETE Command
+            objects.push(json!({
+                "kind": "Command",
+                "version": "v1",
+                "definition": {
+                    "name": format!("Delete{}", type_name),
+                    "outputType": &delete_response_type,
+                    "arguments": [{
+                        "name": pk_graphql_arg_name.clone(),
+                        "type": format!("{}!", pk_scalar_type)
+                    }],
+                    "source": {
+                        "dataConnectorName": "postgres",
+                        "dataConnectorCommand": {
+                            "procedure": format!("delete_{}_by_{}", table_name_str, pk_col)
+                        },
+                        "argumentMapping": {
+                            pk_graphql_arg_name.clone(): pk_arg_name
+                        }
+                    },
+                    "graphql": {
+                        "rootFieldName": format!("delete{}By{}", type_name, to_pascal_case(&pk_col)),
+                        "rootFieldKind": "Mutation"
+                    }
+                }
+            }));
+
+            objects.push(json!({
+                "kind": "CommandPermissions",
+                "version": "v1",
+                "definition": {
+                    "commandName": format!("Delete{}", type_name),
+                    "permissions": [{
+                        "role": "admin",
+                        "allowExecution": true
+                    }]
+                }
+            }));
+
+            command_count += 1;
+        }
+    }
+
+    tracing::info!("✅ Generated {} mutation commands", command_count);
+
+    // Generate Relationships from foreign keys
+    tracing::info!("Generating {} relationships from foreign keys...", foreign_keys.len());
+
+    let mut relationship_count = 0;
+
+    // Build a map of table names to track which tables we're processing
+    let table_names: HashSet<String> = tables_to_process
+        .iter()
+        .map(|(name, _)| name.as_str().to_string())
+        .collect();
+
+    // Build a map to check uniqueness constraints for each table
+    let mut unique_columns: HashMap<String, HashSet<String>> = HashMap::new();
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str().to_string();
+        let mut unique_cols = HashSet::new();
+
+        // Add columns from uniqueness constraints
+        for (_, constraint) in &table_info.uniqueness_constraints.0 {
+            // If constraint has only 1 column, that column is unique
+            if constraint.0.len() == 1 {
+                if let Some(col_name) = constraint.0.first() {
+                    unique_cols.insert(col_name.as_str().to_string());
+                }
+            }
+        }
+
+        unique_columns.insert(table_name_str, unique_cols);
+    }
+
+    // Track which (from_table, to_table) pairs we've already created reverse relationships for
+    let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
+
+    for fk in &foreign_keys {
+        // Only generate relationships for tables we're processing
+        if !table_names.contains(&fk.from_table) || !table_names.contains(&fk.to_table) {
+            continue;
+        }
+
+        let from_type_name = to_pascal_case(&fk.from_table);
+        let to_type_name = to_pascal_case(&fk.to_table);
+
+        // Check if the foreign key column is unique (determines one-to-one vs many-to-one)
+        let is_unique_fk = unique_columns
+            .get(&fk.from_table)
+            .map(|cols| cols.contains(&fk.from_column))
+            .unwrap_or(false);
+
+        // Create a meaningful relationship name based on the foreign key column
+        // e.g., created_by -> createdByUser, custodian_id -> custodian
+        let base_relationship_name = if fk.from_column.ends_with("_id") {
+            // Remove _id suffix: custodian_id -> custodian
+            to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
+        } else if fk.from_column.ends_with("_by") {
+            // created_by -> createdByUser
+            format!("{}User", to_camel_case(&fk.from_column))
+        } else {
+            to_camel_case(&fk.from_column)
+        };
+
+        // Check if this relationship name conflicts with existing fields
+        // If it does, add "Rel" suffix to avoid conflict
+        let relationship_name = {
+            let from_table_info = tables_to_process.iter()
+                .find(|(name, _)| name.as_str() == &fk.from_table)
+                .map(|(_, info)| info);
+
+            if let Some(table_info) = from_table_info {
+                let field_names: Vec<String> = table_info.columns.keys()
+                    .map(|k| to_camel_case(k.as_str()))
+                    .collect();
+
+                if field_names.contains(&base_relationship_name) {
+                    format!("{}Rel", base_relationship_name)
+                } else {
+                    base_relationship_name.clone()
+                }
+            } else {
+                base_relationship_name.clone()
+            }
+        };
+
+        // Forward Relationship (many-to-one or one-to-one): from_table -> to_table
+        objects.push(json!({
+            "kind": "Relationship",
+            "version": "v1",
+            "definition": {
+                "name": relationship_name,
+                "sourceType": from_type_name.clone(),
+                "target": {
+                    "model": {
+                        "name": to_type_name.clone(),
+                        "relationshipType": "Object"
+                    }
+                },
+                "mapping": [
+                    {
+                        "source": {
+                            "fieldPath": [
+                                {
+                                    "fieldName": to_camel_case(&fk.from_column)
+                                }
+                            ]
+                        },
+                        "target": {
+                            "modelField": [
+                                {
+                                    "fieldName": to_camel_case(&fk.to_column)
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        }));
+        relationship_count += 1;
+
+        // Reverse Relationship: to_table -> from_table (ONE per table pair)
+        let pair_key = (fk.from_table.clone(), fk.to_table.clone());
+        if !reverse_rels_created.contains(&pair_key) {
+            let simple_rel_name = to_camel_case(&fk.from_table);
+
+            // Determine relationship type based on FK uniqueness
+            let reverse_relationship_type = if is_unique_fk { "Object" } else { "Array" };
+
+            objects.push(json!({
+                "kind": "Relationship",
+                "version": "v1",
+                "definition": {
+                    "name": simple_rel_name,
+                    "sourceType": to_type_name,
+                    "target": {
+                        "model": {
+                            "name": from_type_name,
+                            "relationshipType": reverse_relationship_type
+                        }
+                    },
+                    "mapping": [
+                        {
+                            "source": {
+                                "fieldPath": [
+                                    {
+                                        "fieldName": to_camel_case(&fk.to_column)
+                                    }
+                                ]
+                            },
+                            "target": {
+                                "modelField": [
+                                    {
+                                        "fieldName": to_camel_case(&fk.from_column)
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }));
+            relationship_count += 1;
+            reverse_rels_created.insert(pair_key);
+        }
+    }
+
+    tracing::info!("✅ Generated {} relationship objects", relationship_count);
+
+    // Add GraphqlConfig for Query, Mutation, and Subscription support
+    objects.push(json!({
+        "kind": "GraphqlConfig",
+        "version": "v1",
+        "definition": {
+            "query": {
+                "rootOperationTypeName": "Query",
+                "argumentsInput": {
+                    "fieldName": "args"
+                },
+                "limitInput": {
+                    "fieldName": "limit"
+                },
+                "offsetInput": {
+                    "fieldName": "offset"
+                },
+                "filterInput": {
+                    "fieldName": "where",
+                    "operatorNames": {
+                        "and": "_and",
+                        "or": "_or",
+                        "not": "_not",
+                        "isNull": "_is_null"
+                    }
+                },
+                "orderByInput": {
+                    "fieldName": "order_by",
+                    "enumTypeNames": [{
+                        "typeName": "OrderBy",
+                        "directions": ["Asc", "Desc"]
+                    }],
+                    "enumDirectionValues": {
+                        "asc": "Asc",
+                        "desc": "Desc"
+                    }
+                },
+                "aggregate": {
+                    "filterInputFieldName": "filter_input",
+                    "countFieldName": "_count",
+                    "countDistinctFieldName": "_count_distinct"
+                },
+                "groupBy": {
+                    "keysArgumentName": "keys",
+                    "aggregatesArgumentName": "aggregates",
+                    "filterArgumentName": "filter",
+                    "havingArgumentName": "having",
+                    "orderByArgumentName": "orderBy",
+                    "limitArgumentName": "limit",
+                    "offsetArgumentName": "offset"
+                }
+            },
+            "mutation": {
+                "rootOperationTypeName": "Mutation"
+            },
+            "subscription": {
+                "rootOperationTypeName": "Subscription"
+            }
+        }
+    }));
+
+    tracing::info!("✅ Added GraphqlConfig with Query, Mutation, and Subscription support");
+
+    // Debug: Count objects by kind
+    let mut object_counts = std::collections::HashMap::new();
+    for obj in &objects {
+        if let Some(kind) = obj.get("kind").and_then(|k| k.as_str()) {
+            *object_counts.entry(kind).or_insert(0) += 1;
+        }
+    }
+    tracing::info!("📊 Generated {} total objects:", objects.len());
+    for (kind, count) in &object_counts {
+        tracing::info!("   - {}: {}", kind, count);
+    }
+
+    let metadata = json!({
+        "version": "v2",
+        "flags": {
+            "require_graphql_config": false,
+            "require_valid_ndc_v01_version": false,
+            "allow_partial_supergraph": true,
+            "allow_boolean_expression_fields_without_graphql": true,
+            "logical_operators_in_scalar_boolean_expressions": true
+        },
+        "subgraphs": [{
+            "name": "app",
+            "objects": objects
+        }]
+    });
+
+    // Debug: Log object 71 specifically to identify the issue
+    if objects.len() > 71 {
+        if let Some(obj_71) = objects.get(71) {
+            eprintln!("🔍 DEBUG - Object 71 (causing error): {}", serde_json::to_string_pretty(obj_71).unwrap_or_else(|_| "Failed to serialize".to_string()));
+            tracing::warn!("🔍 DEBUG - Object 71 kind: {:?}", obj_71.get("kind"));
+        }
+    }
+
+    // Debug: Save full metadata even if validation will fail
+    let metadata_debug_path = PathBuf::from("/tmp/metadata-debug.json");
+    tokio::fs::write(&metadata_debug_path, serde_json::to_string_pretty(&metadata)?).await?;
+    eprintln!("📝 Full metadata written to: {:?}", metadata_debug_path);
+
+    let metadata_str = serde_json::to_string_pretty(&metadata)?;
+
+    // Optionally write to file for debugging/backup
+    let metadata_path = PathBuf::from(output_dir).join("metadata.json");
+    tokio::fs::write(&metadata_path, &metadata_str).await?;
+    tracing::info!("Metadata also written to file: {:?}", metadata_path);
+
+    tracing::info!("✅ Metadata JSON generated ({} tables)", tables_to_process.len());
+    Ok(metadata_str)
+}
+
+// Helper: Map TypeRepresentation from ndc_postgres_configuration to NDC JSON
+fn map_type_representation_from_ndc_config(
+    type_rep: &ndc_postgres_configuration::version4::metadata::TypeRepresentation,
+) -> serde_json::Value {
+    use ndc_postgres_configuration::version4::metadata::TypeRepresentation;
+    use serde_json::json;
+
+    match type_rep {
+        TypeRepresentation::Boolean => json!({"type": "boolean"}),
+        TypeRepresentation::String => json!({"type": "string"}),
+        TypeRepresentation::Float32 => json!({"type": "float32"}),
+        TypeRepresentation::Float64 => json!({"type": "float64"}),
+        TypeRepresentation::Int16 => json!({"type": "int16"}),
+        TypeRepresentation::Int32 => json!({"type": "int32"}),
+        TypeRepresentation::Int64 => json!({"type": "json"}),
+        TypeRepresentation::Int64AsString => json!({"type": "int64"}),
+        TypeRepresentation::BigDecimal => json!({"type": "json"}),
+        TypeRepresentation::BigDecimalAsString => json!({"type": "bigdecimal"}),
+        TypeRepresentation::Number => json!({"type": "json"}),
+        TypeRepresentation::Integer => json!({"type": "int32"}),
+        TypeRepresentation::Timestamp => json!({"type": "timestamp"}),
+        TypeRepresentation::Timestamptz => json!({"type": "timestamptz"}),
+        TypeRepresentation::Time => json!({"type": "string"}),
+        TypeRepresentation::Timetz => json!({"type": "string"}),
+        TypeRepresentation::Date => json!({"type": "date"}),
+        TypeRepresentation::Geometry => json!({"type": "geometry"}),
+        TypeRepresentation::Geography => json!({"type": "geography"}),
+        TypeRepresentation::UUID => json!({"type": "uuid"}),
+        TypeRepresentation::Json => json!({"type": "json"}),
+        TypeRepresentation::Enum(variants) => json!({
+            "type": "enum",
+            "one_of": variants
+        }),
+    }
+}
+
+// Helper: Convert column info to NDC type format
+fn column_to_ndc_type(
+    col_info: &ndc_postgres_configuration::version4::metadata::ColumnInfo,
+) -> serde_json::Value {
+    use serde_json::json;
+
+    let base_type = match &col_info.r#type {
+        ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) => {
+            json!({"type": "named", "name": scalar.as_str()})
+        }
+        _ => json!({"type": "named", "name": "text"}),
+    };
+
+    match col_info.nullable {
+        ndc_postgres_configuration::version4::metadata::Nullable::NonNullable => base_type,
+        ndc_postgres_configuration::version4::metadata::Nullable::Nullable => {
+            json!({"type": "nullable", "underlying_type": base_type})
+        }
+    }
+}
+
+fn to_pascal_case(s: &str) -> String {
+    s.split('_')
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                None => String::new(),
+                Some(first) => first.to_uppercase().chain(chars).collect(),
+            }
+        })
+        .collect()
+}
+
+fn to_camel_case(s: &str) -> String {
+    let parts: Vec<&str> = s.split('_').collect();
+    if parts.is_empty() {
+        return String::new();
+    }
+    let mut result = parts[0].to_string();
+    for part in &parts[1..] {
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            result.push_str(&first.to_uppercase().to_string());
+            result.push_str(&chars.collect::<String>());
+        }
+    }
+    result
+}
+
+fn pluralize(s: &str) -> String {
+    // Simple pluralization rules
+    if s.ends_with('s') || s.ends_with('x') || s.ends_with('z') || s.ends_with("ch") || s.ends_with("sh") {
+        format!("{}es", s)
+    } else if s.ends_with('y') && !s.ends_with("ay") && !s.ends_with("ey") && !s.ends_with("iy") && !s.ends_with("oy") && !s.ends_with("uy") {
+        format!("{}ies", &s[..s.len() - 1])
+    } else {
+        format!("{}s", s)
+    }
+}
+
+fn mask_connection_uri(uri: &str) -> String {
+    if let Some(at_pos) = uri.rfind('@') {
+        if let Some(colon_pos) = uri[..at_pos].rfind(':') {
+            return format!("{}:****{}", &uri[..colon_pos], &uri[at_pos..]);
+        }
+    }
+    uri.to_string()
+}
+
+// Helper: Get primary key column from table info
+fn get_primary_key_column(
+    table_info: &ndc_postgres_configuration::version4::metadata::TableInfo,
+) -> Option<String> {
+    // Find constraint containing "pkey" or "pk" in name
+    for (constraint_name, constraint) in &table_info.uniqueness_constraints.0 {
+        let constraint_str = constraint_name.as_str();
+        if constraint_str.contains("pkey") || constraint_str.contains("_pk") {
+            if let Some(col) = constraint.0.first() {
+                return Some(col.as_str().to_string());
+            }
+        }
+    }
+    // Fallback: return first column of first constraint
+    table_info
+        .uniqueness_constraints
+        .0
+        .values()
+        .next()
+        .and_then(|c| c.0.first())
+        .map(|col| col.as_str().to_string())
+}
+
+// Helper: Get column scalar type
+fn get_column_scalar_type(
+    table_info: &ndc_postgres_configuration::version4::metadata::TableInfo,
+    col_name: &str,
+) -> String {
+    for (name, col_info) in &table_info.columns {
+        if name.as_str() == col_name {
+            if let ndc_postgres_configuration::version4::metadata::Type::ScalarType(scalar) =
+                &col_info.r#type
+            {
+                // Map database scalar type to GraphQL scalar type - MUST match scalar generation mapping
+                let db_type = scalar.as_str();
+                return match db_type {
+                    "varchar" => "Varchar".to_string(),
+                    "text" => "Text".to_string(),
+                    "char" => "Char".to_string(),
+                    "bpchar" => "Bpchar".to_string(),
+                    "int2" => "Int2".to_string(),
+                    "int4" => "Int4".to_string(),
+                    "int8" => "Int8".to_string(),
+                    "bool" => "Boolean".to_string(),
+                    "float4" => "Float4".to_string(),
+                    "float8" => "Float8".to_string(),
+                    "numeric" => "Numeric".to_string(),
+                    "money" => "Money".to_string(),
+                    "timestamptz" => "Timestamptz".to_string(),
+                    "timestamp" => "Timestamp".to_string(),
+                    "date" => "Date".to_string(),
+                    "time" => "Time".to_string(),
+                    "timetz" => "Timetz".to_string(),
+                    "uuid" => "Uuid".to_string(),
+                    "json" => "Json".to_string(),
+                    "jsonb" => "Jsonb".to_string(),
+                    "bytea" => "Bytea".to_string(),
+                    "tsvector" => "Tsvector".to_string(),
+                    "ltree" => "Ltree".to_string(),
+                    _ => to_pascal_case(db_type),
+                };
+            }
+        }
+    }
+    "Varchar".to_string()
+}
+
+/// Read native queries section from configuration.json (for preservation during introspection)
+async fn read_native_queries_from_config(config_dir: &str) -> anyhow::Result<serde_json::Value> {
+    let config_path = PathBuf::from(config_dir).join("configuration.json");
+
+    if !config_path.exists() {
+        return Ok(serde_json::json!({}));
+    }
+
+    let config_str = tokio::fs::read_to_string(&config_path)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to read configuration.json: {}", e))?;
+
+    let config_json: serde_json::Value = serde_json::from_str(&config_str)
+        .map_err(|e| anyhow::anyhow!("Failed to parse configuration.json: {}", e))?;
+
+    Ok(config_json
+        .pointer("/metadata/nativeQueries")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({})))
+}
+
+/// Restore native queries to configuration.json after introspection overwrites it
+async fn restore_native_queries_to_config(
+    config_dir: &str,
+    native_queries: &serde_json::Value,
+) -> anyhow::Result<()> {
+    let config_path = PathBuf::from(config_dir).join("configuration.json");
+
+    if !config_path.exists() {
+        return Ok(());
+    }
+
+    let config_str = tokio::fs::read_to_string(&config_path)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to read configuration.json: {}", e))?;
+
+    let mut config_json: serde_json::Value = serde_json::from_str(&config_str)
+        .map_err(|e| anyhow::anyhow!("Failed to parse configuration.json: {}", e))?;
+
+    // Restore native queries to metadata section
+    if let Some(metadata) = config_json.get_mut("metadata") {
+        metadata["nativeQueries"] = native_queries.clone();
+    } else {
+        config_json["metadata"] = serde_json::json!({
+            "nativeQueries": native_queries.clone()
+        });
+    }
+
+    let updated_str = serde_json::to_string_pretty(&config_json)?;
+    tokio::fs::write(&config_path, updated_str).await?;
+    Ok(())
+}
+
+/// Load native queries from configuration.json metadata section (if exists)
+async fn load_native_queries_from_config(
+    config_dir: &str,
+) -> anyhow::Result<Vec<NativeQueryEntry>> {
+    let config_path = PathBuf::from(config_dir).join("configuration.json");
+
+    if !config_path.exists() {
+        tracing::info!("configuration.json not found at {:?}, skipping native queries merge", config_path);
+        return Ok(Vec::new());
+    }
+
+    let config_str = tokio::fs::read_to_string(&config_path)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to read configuration.json: {}", e))?;
+
+    let config_json: serde_json::Value = serde_json::from_str(&config_str)
+        .map_err(|e| anyhow::anyhow!("Failed to parse configuration.json: {}", e))?;
+
+    let native_queries_obj = config_json
+        .pointer("/metadata/nativeQueries")
+        .and_then(|v| v.as_object())
+        .cloned()
+        .unwrap_or_default();
+
+    if native_queries_obj.is_empty() {
+        tracing::info!("No native queries found in configuration.json");
+        return Ok(Vec::new());
+    }
+
+    tracing::info!("Found {} native queries in configuration.json", native_queries_obj.len());
+
+    let mut native_queries = Vec::new();
+
+    for (qualified_name, query_data) in native_queries_obj.iter() {
+        // Parse columns
+        let mut columns = Vec::new();
+        if let Some(cols) = query_data.get("columns").and_then(|v| v.as_object()) {
+            for (col_name, col_info) in cols.iter() {
+                let scalar_type = col_info
+                    .get("type")
+                    .and_then(|v| v.get("scalarType"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("varchar")
+                    .to_string();
+
+                let nullable = col_info
+                    .get("nullable")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s == "nullable")
+                    .unwrap_or(true);
+
+                columns.push(crate::routes::introspect_native_queries_simple::NativeQueryColumnInfo {
+                    name: col_name.clone(),
+                    scalar_type,
+                    nullable,
+                });
+            }
+        }
+
+        // Parse arguments
+        let mut arguments = Vec::new();
+        if let Some(args) = query_data.get("arguments").and_then(|v| v.as_object()) {
+            for (arg_name, arg_info) in args.iter() {
+                let scalar_type = arg_info
+                    .get("type")
+                    .and_then(|v| v.get("scalarType"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("varchar")
+                    .to_string();
+
+                let nullable = arg_info
+                    .get("nullable")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s == "nullable")
+                    .unwrap_or(false);
+
+                arguments.push(crate::routes::introspect_native_queries_simple::NativeQueryColumnInfo {
+                    name: arg_name.clone(),
+                    scalar_type,
+                    nullable,
+                });
+            }
+        }
+
+        let sql = query_data
+            .get("sql")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let description = query_data
+            .get("description")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        native_queries.push(NativeQueryEntry {
+            name: qualified_name.clone(),
+            qualified_name: qualified_name.clone(),
+            sql,
+            columns,
+            arguments,
+            file: String::new(),
+            description,
+        });
+
+        tracing::info!("✅ Loaded native query: {}", qualified_name);
+    }
+
+    Ok(native_queries)
+}

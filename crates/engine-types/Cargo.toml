@@ -1,0 +1,17 @@
+[package]
+name = "engine-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+bench = false
+
+[dependencies]
+data-connector-layer = { path = "../data-connector-layer" }
+reqwest = { workspace = true }
+serde = { workspace = true }
+axum = { workspace = true }
+
+[lints]
+workspace = true
