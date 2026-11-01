@@ -125,25 +125,323 @@ async fn introspect_and_hot_reload(
     )
     .await?;
 
-    // 2.5. Load native queries from EngineState cache and merge if they exist
+    // 2.5. Load native queries from EngineState cache and directly add Models to objects array
     tracing::info!("Step 2.5: Checking for native queries in EngineState cache...");
     {
         let cache = state.native_queries_cache.read().await;
         let cached_queries: &Vec<crate::routes::NativeQueryEntry> = &*cache;
         if !cached_queries.is_empty() {
-            tracing::info!("🔄 Merging {} native queries from EngineState cache into metadata...", cached_queries.len());
-            match crate::routes::patch_metadata_with_native_queries(
-                metadata_json.clone(),
-                cached_queries,
-            ) {
-                Ok(patched_metadata) => {
-                    metadata_json = patched_metadata;
-                    tracing::info!("✅ Native queries merged into metadata successfully");
+            tracing::info!("🔄 Directly injecting {} native queries into metadata objects array...", cached_queries.len());
+            
+            // Parse metadata_json to serde_json::Value
+            let mut meta: serde_json::Value = serde_json::from_str(&metadata_json)
+                .map_err(|e| anyhow::anyhow!("Failed to parse metadata JSON: {}", e))?;
+            
+            // Build NDC object types for the DataConnectorLink schema
+            let ndc_object_types: Vec<(String, serde_json::Value)> = cached_queries
+                .iter()
+                .map(|nq| {
+                    let fields: serde_json::Map<String, serde_json::Value> = nq
+                        .columns
+                        .iter()
+                        .map(|c| {
+                            let field_type = if c.nullable {
+                                serde_json::json!({ "type": "nullable", "underlying_type": { "type": "named", "name": c.scalar_type } })
+                            } else {
+                                serde_json::json!({ "type": "named", "name": c.scalar_type })
+                            };
+                            (
+                                c.name.clone(),
+                                serde_json::json!({ "type": field_type }),
+                            )
+                        })
+                        .collect();
+
+                    (
+                        nq.qualified_name.clone(),
+                        serde_json::json!({ "description": nq.description, "fields": fields, "foreign_keys": {} }),
+                    )
+                })
+                .collect();
+            
+            // Patch DataConnectorLink schema to add NDC object types and collections
+            if let Some(subgraphs) = meta.get_mut("subgraphs") {
+                if let Some(subgraph_arr) = subgraphs.as_array_mut() {
+                    if let Some(subgraph) = subgraph_arr.get_mut(0) {
+                        if let Some(objects) = subgraph.get_mut("objects") {
+                            if let Some(objects_arr) = objects.as_array_mut() {
+                                // First pass: Patch DataConnectorLink to add NDC types
+                                tracing::info!("🔧 Pass 1: Patching DataConnectorLink schema...");
+                                for obj in objects_arr.iter_mut() {
+                                    if obj.get("kind").and_then(|v| v.as_str()) == Some("DataConnectorLink") {
+                                        tracing::info!("📝 Found DataConnectorLink, adding NDC object types...");
+                                        
+                                        // Add NDC object types for result sets
+                                        if let Some(otypes) = obj.pointer_mut("/definition/schema/schema/object_types") {
+                                            if let Some(map) = otypes.as_object_mut() {
+                                                for (type_name, type_def) in &ndc_object_types {
+                                                    map.insert(type_name.clone(), type_def.clone());
+                                                    tracing::info!("✅ Added NDC object type to schema: {}", type_name);
+                                                }
+                                            } else {
+                                                tracing::warn!("object_types is not a map");
+                                            }
+                                        } else {
+                                            tracing::warn!("Could not find /definition/schema/schema/object_types");
+                                        }
+                                        
+                                        // Add collections for native queries
+                                        if let Some(colls) = obj.pointer_mut("/definition/schema/schema/collections") {
+                                            if let Some(arr) = colls.as_array_mut() {
+                                                for nq in cached_queries {
+                                                    let args: serde_json::Map<String, serde_json::Value> = nq
+                                                        .arguments
+                                                        .iter()
+                                                        .map(|a| {
+                                                            let ndc_type = if a.nullable {
+                                                                serde_json::json!({ "type": "nullable", "underlying_type": { "type": "named", "name": a.scalar_type } })
+                                                            } else {
+                                                                serde_json::json!({ "type": "named", "name": a.scalar_type })
+                                                            };
+                                                            (a.name.clone(), serde_json::json!({ "type": ndc_type }))
+                                                        })
+                                                        .collect();
+
+                                                    arr.push(serde_json::json!({
+                                                        "name": nq.qualified_name,
+                                                        "description": nq.description,
+                                                        "arguments": args,
+                                                        "type": nq.qualified_name,
+                                                        "uniqueness_constraints": {},
+                                                        "foreign_keys": {}
+                                                    }));
+                                                    tracing::info!("✅ Added NDC collection: {}", nq.qualified_name);
+                                                }
+                                            } else {
+                                                tracing::warn!("collections is not an array");
+                                            }
+                                        } else {
+                                            tracing::warn!("Could not find /definition/schema/schema/collections");
+                                        }
+                                        
+                                        // Also add functions for native queries
+                                        if let Some(funcs) = obj.pointer_mut("/definition/schema/schema/functions") {
+                                            if let Some(arr) = funcs.as_array_mut() {
+                                                for nq in cached_queries {
+                                                    let arguments: serde_json::Map<String, serde_json::Value> = nq
+                                                        .arguments
+                                                        .iter()
+                                                        .map(|a| {
+                                                            let ndc_type = if a.nullable {
+                                                                serde_json::json!({ "type": "nullable", "underlying_type": { "type": "named", "name": a.scalar_type } })
+                                                            } else {
+                                                                serde_json::json!({ "type": "named", "name": a.scalar_type })
+                                                            };
+                                                            (a.name.clone(), serde_json::json!({ "type": ndc_type }))
+                                                        })
+                                                        .collect();
+
+                                                    arr.push(serde_json::json!({
+                                                        "name": nq.qualified_name,
+                                                        "description": nq.description,
+                                                        "arguments": arguments,
+                                                        "result_type": {
+                                                            "type": "array",
+                                                            "element_type": {
+                                                                "type": "named",
+                                                                "name": nq.qualified_name
+                                                            }
+                                                        }
+                                                    }));
+                                                    tracing::info!("✅ Added NDC function: {}", nq.qualified_name);
+                                                }
+                                            } else {
+                                                tracing::warn!("functions is not an array");
+                                            }
+                                        } else {
+                                            tracing::warn!("Could not find /definition/schema/schema/functions");
+                                        }
+                                        
+                                        break; // Only one DataConnectorLink
+                                    }
+                                }
+                                
+                                // Second pass: Add OpenDD ObjectType + Model for each native query
+                                tracing::info!("🔧 Pass 2: Adding OpenDD ObjectTypes and Models...");
+                                tracing::info!("📍 Found objects array in metadata with {} existing objects", objects_arr.len());
+                                
+                                for nq in cached_queries {
+                                    let type_name = to_pascal_case(&nq.qualified_name);
+                                    let graphql_type_name = format!("NativeQuery{}", type_name);
+                                    let graphql_select_name = format!("nativeQuery{}", type_name);
+                                    
+                                    tracing::info!("📦 Creating ObjectType and Model for native query: {}", type_name);
+                                    
+                                    // Create ObjectType
+                                    let fields_array: Vec<serde_json::Value> = nq
+                                        .columns
+                                        .iter()
+                                        .map(|c| {
+                                            let gql_type_name = scalar_to_graphql_type(&c.scalar_type);
+                                            let type_str = if c.nullable {
+                                                gql_type_name.to_string()
+                                            } else {
+                                                format!("{}!", gql_type_name)
+                                            };
+                                            serde_json::json!({
+                                                "name": to_camel_case(&c.name),
+                                                "type": type_str
+                                            })
+                                        })
+                                        .collect();
+                                    
+                                    // DataConnector field mapping
+                                    let field_mapping: serde_json::Map<String, serde_json::Value> = nq
+                                        .columns
+                                        .iter()
+                                        .map(|c| {
+                                            (
+                                                to_camel_case(&c.name),
+                                                serde_json::json!({ "column": { "name": c.name } }),
+                                            )
+                                        })
+                                        .collect();
+                                    
+                                    // Add ObjectType
+                                    objects_arr.push(serde_json::json!({
+                                        "kind": "ObjectType",
+                                        "version": "v1",
+                                        "definition": {
+                                            "name": type_name,
+                                            "fields": fields_array,
+                                            "description": nq.description,
+                                            "graphql": { "typeName": graphql_type_name },
+                                            "dataConnectorTypeMapping": [{
+                                                "dataConnectorName": "postgres",
+                                                "dataConnectorObjectType": nq.qualified_name,
+                                                "fieldMapping": field_mapping
+                                            }]
+                                        }
+                                    }));
+                                    tracing::info!("✅ Added OpenDD ObjectType: {}", type_name);
+                                    
+                                    // Create arguments input ObjectType if native query has arguments
+                                    if !nq.arguments.is_empty() {
+                                        let arguments_input_type = format!("{}Arguments", type_name);
+                                        let arguments_fields_array: Vec<serde_json::Value> = nq
+                                            .arguments
+                                            .iter()
+                                            .map(|a| {
+                                                let gql_type_name = scalar_to_graphql_type(&a.scalar_type);
+                                                let type_str = if a.nullable {
+                                                    gql_type_name.to_string()
+                                                } else {
+                                                    format!("{}!", gql_type_name)
+                                                };
+                                                serde_json::json!({
+                                                    "name": to_camel_case(&a.name),
+                                                    "type": type_str
+                                                })
+                                            })
+                                            .collect();
+                                        
+                                        objects_arr.push(serde_json::json!({
+                                            "kind": "ObjectType",
+                                            "version": "v1",
+                                            "definition": {
+                                                "name": arguments_input_type,
+                                                "fields": arguments_fields_array,
+                                                "description": format!("Arguments input type for {}", type_name),
+                                                "graphql": { 
+                                                    "typeName": format!("{}Input", arguments_input_type)
+                                                }
+                                            }
+                                        }));
+                                        tracing::info!("✅ Added Arguments ObjectType: {}Arguments", type_name);
+                                    }
+                                    
+                                    // Create Model
+                                    let argument_presets: Vec<serde_json::Value> = nq
+                                        .arguments
+                                        .iter()
+                                        .map(|a| {
+                                            let gql_type = scalar_to_graphql_type(&a.scalar_type);
+                                            let type_str = if a.nullable {
+                                                gql_type.to_string()
+                                            } else {
+                                                format!("{}!", gql_type)
+                                            };
+                                            serde_json::json!({
+                                                "name": to_camel_case(&a.name),
+                                                "type": type_str
+                                            })
+                                        })
+                                        .collect();
+                                    
+                                    let argument_mapping: serde_json::Map<String, serde_json::Value> = nq
+                                        .arguments
+                                        .iter()
+                                        .map(|a| {
+                                            (to_camel_case(&a.name), serde_json::json!(a.name))
+                                        })
+                                        .collect();
+                                    
+                                    let mut model_graphql = serde_json::json!({
+                                        "selectUniques": [],
+                                        "selectMany": {
+                                            "queryRootField": graphql_select_name
+                                        }
+                                    });
+                                    
+                                    // Only set argumentsInputType if there are arguments
+                                    if !nq.arguments.is_empty() {
+                                        if let Some(obj) = model_graphql.as_object_mut() {
+                                            obj.insert("argumentsInputType".to_string(), 
+                                                serde_json::json!(format!("{}Arguments", type_name)));
+                                        }
+                                    }
+                                    
+                                    let model_obj = serde_json::json!({
+                                        "kind": "Model",
+                                        "version": "v2",
+                                        "definition": {
+                                            "name": type_name,
+                                            "objectType": type_name,
+                                            "arguments": argument_presets,
+                                            "source": {
+                                                "dataConnectorName": "postgres",
+                                                "collection": nq.qualified_name,
+                                                "argumentMapping": argument_mapping
+                                            },
+                                            "graphql": model_graphql,
+                                            "description": nq.description
+                                        }
+                                    });
+                                    
+                                    objects_arr.push(model_obj);
+                                    tracing::info!("✅ Added OpenDD Model: {}", type_name);
+                                }
+                                
+                                tracing::info!("✅ Successfully injected {} native queries into metadata objects array", cached_queries.len());
+                            } else {
+                                tracing::warn!("Could not get mutable array from subgraph objects");
+                            }
+                        } else {
+                            tracing::warn!("Could not find objects in subgraph");
+                        }
+                    } else {
+                        tracing::warn!("Could not get first subgraph");
+                    }
+                } else {
+                    tracing::warn!("subgraphs is not an array");
                 }
-                Err(e) => {
-                    tracing::warn!("Failed to patch metadata with native queries: {}. Continuing with base metadata only.", e);
-                }
+            } else {
+                tracing::warn!("Could not find subgraphs in metadata");
             }
+            
+            // Convert modified metadata back to string
+            metadata_json = serde_json::to_string(&meta)
+                .map_err(|e| anyhow::anyhow!("Failed to serialize modified metadata: {}", e))?;
         } else {
             tracing::info!("No native queries in EngineState cache");
         }
@@ -2582,4 +2880,19 @@ async fn load_native_queries_from_config(
     }
 
     Ok(native_queries)
+}
+
+/// Convert SQL scalar type to GraphQL type name for native query fields
+fn scalar_to_graphql_type(scalar: &str) -> &'static str {
+    match scalar {
+        "int2" | "int4" | "int8" => "Int",
+        "float4" | "float8" | "numeric" => "Float",
+        "bool" => "Boolean",
+        "uuid" => "Uuid",
+        "timestamptz" => "Timestamptz",
+        "timestamp" => "Timestamp",
+        "date" => "Date",
+        "jsonb" | "json" => "Json",
+        _ => "String",
+    }
 }

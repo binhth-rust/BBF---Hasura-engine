@@ -465,6 +465,7 @@ pub fn patch_metadata_with_native_queries(
     metadata_json: String,
     native_queries: &[NativeQueryEntry],
 ) -> anyhow::Result<String> {
+    tracing::info!("🔧 patch_metadata_with_native_queries called with {} native queries", native_queries.len());
     let mut meta: serde_json::Value = serde_json::from_str(&metadata_json)?;
 
     // Build NDC function definitions for DataConnectorLink schema
@@ -583,6 +584,7 @@ pub fn patch_metadata_with_native_queries(
                         }
                         
                         // Add OpenDD ObjectType + Model for each native query
+                        tracing::info!("🔄 Processing {} native queries to create Models", native_queries.len());
                         for nq in native_queries {
                             let type_name = to_pascal_case(&nq.qualified_name);
                             let graphql_type_name = format!("NativeQuery{}", type_name);
@@ -633,6 +635,7 @@ pub fn patch_metadata_with_native_queries(
                                     }]
                                 }
                             }));
+                            tracing::info!("📦 Created ObjectType: {}", type_name);
 
                             // Model v2 — match opendd-generator format with all required fields
                             let argument_presets: Vec<serde_json::Value> = nq
@@ -714,7 +717,7 @@ pub fn patch_metadata_with_native_queries(
                                 }
                             }
 
-                            objects_arr.push(serde_json::json!({
+                            let model_obj = serde_json::json!({
                                 "kind": "Model",
                                 "version": "v2",
                                 "definition": {
@@ -729,7 +732,9 @@ pub fn patch_metadata_with_native_queries(
                                     "graphql": model_graphql,
                                     "description": nq.description
                                 }
-                            }));
+                            });
+                            tracing::info!("📌 Adding Model to metadata: {}", type_name);
+                            objects_arr.push(model_obj);
                         }
                     }
                 }
