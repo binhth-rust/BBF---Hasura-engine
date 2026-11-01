@@ -204,7 +204,14 @@ pub async fn handle_introspect_native_queries(
             .into_response();
     }
 
-    // 4. Save native queries into configuration.json + hot-reload
+    // 4. Cache native queries in EngineState memory
+    {
+        let mut cache = state.native_queries_cache.write().await;
+        *cache = native_queries.clone();
+        tracing::info!("💾 Cached {} native queries in EngineState memory", native_queries.len());
+    }
+
+    // 5. Save native queries into configuration.json + hot-reload
     let hot_reloaded = match inject_and_reload(&state, &connection_uri, &native_queries).await {
         Ok(()) => {
             tracing::info!("🚀 Hot-reload complete — native queries are now in GraphQL schema!");

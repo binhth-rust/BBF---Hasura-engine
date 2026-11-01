@@ -69,6 +69,8 @@ pub fn build_state(
         // Initialize parse cache with 50,000 entries (production default)
         // Each entry ~200-500 bytes, total ~10-25MB memory
         parse_cache: graphql_frontend::ParseCache::new(50_000),
+        // Initialize empty native queries cache
+        native_queries_cache: Arc::new(tokio::sync::RwLock::new(Vec::new())),
     };
     Ok(state)
 }
@@ -151,6 +153,8 @@ pub async fn build_state_with_direct_ndc(
         metadata_cache: Arc::new(crate::metadata_cache::MetadataCache::new()),
         // Initialize parse cache with 50,000 entries (production default)
         parse_cache: graphql_frontend::ParseCache::new(50_000),
+        // Initialize empty native queries cache
+        native_queries_cache: Arc::new(tokio::sync::RwLock::new(Vec::new())),
     };
     Ok(state)
 }

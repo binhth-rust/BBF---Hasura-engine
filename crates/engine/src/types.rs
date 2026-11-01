@@ -7,6 +7,7 @@ use lang_graphql as gql;
 use tracing_util::{ErrorVisibility, TraceableError};
 
 use crate::metadata_cache::MetadataCache;
+use crate::routes::NativeQueryEntry;
 
 #[derive(Clone)] // Cheap to clone as heavy fields are wrapped in `Arc`
 pub struct EngineState {
@@ -22,6 +23,8 @@ pub struct EngineState {
     // GraphQL parse cache - eliminates re-parsing overhead for repeated queries
     // Provides 40-60% latency reduction on cache hits
     pub parse_cache: graphql_frontend::ParseCache,
+    // Native queries cache - cached in memory from /introspect-native-queries endpoint
+    pub native_queries_cache: Arc<RwLock<Vec<NativeQueryEntry>>>,
 }
 
 #[derive(thiserror::Error, Debug)]

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ndc_postgres_configuration::version4::metadata::mutations::MutationsVersion;
 
 use crate::EngineState;
-use crate::routes::introspect_native_queries_simple::NativeQueryEntry;
+use crate::routes::NativeQueryEntry;
 
 #[derive(Debug, Deserialize)]
 pub struct IntrospectRequest {
@@ -125,33 +125,27 @@ async fn introspect_and_hot_reload(
     )
     .await?;
 
-    // 2.5. Load native queries from configuration.json cache and merge if they exist
-    tracing::info!("Step 2.5: Checking for native queries cache...");
-    let config_dir = request
-        .output_dir
-        .as_ref()
-        .map(|s| s.as_str())
-        .unwrap_or("./static/postgres");
-    match load_native_queries_from_config(config_dir).await {
-        Ok(native_queries) => {
-            if !native_queries.is_empty() {
-                tracing::info!("🔄 Merging {} native queries into metadata...", native_queries.len());
-                match crate::routes::introspect_native_queries_simple::patch_metadata_with_native_queries(
-                    metadata_json.clone(),
-                    &native_queries,
-                ) {
-                    Ok(patched_metadata) => {
-                        metadata_json = patched_metadata;
-                        tracing::info!("✅ Native queries merged into metadata successfully");
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to patch metadata with native queries: {}. Continuing with base metadata only.", e);
-                    }
+    // 2.5. Load native queries from EngineState cache and merge if they exist
+    tracing::info!("Step 2.5: Checking for native queries in EngineState cache...");
+    {
+        let cache = state.native_queries_cache.read().await;
+        let cached_queries: &Vec<crate::routes::NativeQueryEntry> = &*cache;
+        if !cached_queries.is_empty() {
+            tracing::info!("🔄 Merging {} native queries from EngineState cache into metadata...", cached_queries.len());
+            match crate::routes::patch_metadata_with_native_queries(
+                metadata_json.clone(),
+                cached_queries,
+            ) {
+                Ok(patched_metadata) => {
+                    metadata_json = patched_metadata;
+                    tracing::info!("✅ Native queries merged into metadata successfully");
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to patch metadata with native queries: {}. Continuing with base metadata only.", e);
                 }
             }
-        }
-        Err(e) => {
-            tracing::warn!("Failed to load native queries from cache: {}. Continuing with base metadata only.", e);
+        } else {
+            tracing::info!("No native queries in EngineState cache");
         }
     }
 
@@ -2530,7 +2524,7 @@ async fn load_native_queries_from_config(
                     .map(|s| s == "nullable")
                     .unwrap_or(true);
 
-                columns.push(crate::routes::introspect_native_queries_simple::NativeQueryColumnInfo {
+                columns.push(crate::routes::NativeQueryColumnInfo {
                     name: col_name.clone(),
                     scalar_type,
                     nullable,
@@ -2555,7 +2549,7 @@ async fn load_native_queries_from_config(
                     .map(|s| s == "nullable")
                     .unwrap_or(false);
 
-                arguments.push(crate::routes::introspect_native_queries_simple::NativeQueryColumnInfo {
+                arguments.push(crate::routes::NativeQueryColumnInfo {
                     name: arg_name.clone(),
                     scalar_type,
                     nullable,
