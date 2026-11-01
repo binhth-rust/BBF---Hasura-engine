@@ -273,7 +273,7 @@ async fn introspect_and_hot_reload(
                                 for nq in cached_queries {
                                     let type_name = to_pascal_case(&nq.qualified_name);
                                     let graphql_type_name = format!("NativeQuery{}", type_name);
-                                    let graphql_select_name = format!("nativeQuery{}", type_name);
+                                    let graphql_select_name = to_camel_case(&nq.qualified_name);
                                     
                                     tracing::info!("📦 Creating ObjectType and Model for native query: {}", type_name);
                                     
