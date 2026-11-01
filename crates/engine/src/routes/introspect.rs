@@ -372,6 +372,23 @@ async fn introspect_and_hot_reload(
                                     }));
                                     tracing::info!("✅ Added OpenDD ObjectType: {}", type_name);
                                     
+                                    // Add TypePermissions for native query ObjectType to expose fields in GraphQL
+                                    let type_permissions = serde_json::json!({
+                                        "kind": "TypePermissions",
+                                        "version": "v1",
+                                        "definition": {
+                                            "typeName": type_name,
+                                            "permissions": [{
+                                                "role": "admin",
+                                                "output": {
+                                                    "allowedFields": nq.columns.iter().map(|c| to_camel_case(&c.name)).collect::<Vec<_>>()
+                                                }
+                                            }]
+                                        }
+                                    });
+                                    objects_arr.push(type_permissions);
+                                    tracing::info!("✅ Added TypePermissions for: {}", type_name);
+                                    
                                     // Create arguments input ObjectType if native query has arguments
                                     if !nq.arguments.is_empty() {
                                         let arguments_input_type = format!("{}Arguments", type_name);
@@ -467,6 +484,20 @@ async fn introspect_and_hot_reload(
                                     
                                     objects_arr.push(model_obj);
                                     tracing::info!("✅ Added OpenDD Model: {}", type_name);
+                                    
+                                    // Add ModelPermissions to allow admin role access
+                                    objects_arr.push(serde_json::json!({
+                                        "kind": "ModelPermissions",
+                                        "version": "v1",
+                                        "definition": {
+                                            "modelName": type_name,
+                                            "permissions": [{
+                                                "role": "admin",
+                                                "select": { "filter": null }
+                                            }]
+                                        }
+                                    }));
+                                    tracing::info!("✅ Added ModelPermissions for: {}", type_name);
                                 }
                                 
                                 tracing::info!("✅ Successfully injected {} native queries into metadata objects array", cached_queries.len());
