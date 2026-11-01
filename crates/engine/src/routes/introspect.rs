@@ -27,7 +27,7 @@ fn default_true() -> bool {
 
 // Helper function to map database scalar type to GraphQL scalar type name
 // CRITICAL: This mapping must be used consistently everywhere (ObjectType fields, OrderableFields, ComparableFields, AggregateExpression)
-fn db_scalar_to_graphql_type(db_scalar: &str) -> String {
+pub fn db_scalar_to_graphql_type(db_scalar: &str) -> String {
     match db_scalar {
         "varchar" => "Varchar".to_string(),
         "text" => "Text".to_string(),
@@ -258,7 +258,7 @@ async fn introspect_and_hot_reload(
                                                         "name": nq.qualified_name,
                                                         "description": nq.description,
                                                         "arguments": args,
-                                                        "type": nq.qualified_name,
+                                                        "type": to_pascal_case(&nq.qualified_name),
                                                         "uniqueness_constraints": {},
                                                         "foreign_keys": {}
                                                     }));
@@ -329,7 +329,7 @@ async fn introspect_and_hot_reload(
                                         .columns
                                         .iter()
                                         .map(|c| {
-                                            let gql_type_name = scalar_to_graphql_type(&c.scalar_type);
+                                            let gql_type_name = db_scalar_to_graphql_type(&c.scalar_type);
                                             let type_str = if c.nullable {
                                                 gql_type_name.to_string()
                                             } else {
@@ -379,7 +379,7 @@ async fn introspect_and_hot_reload(
                                             .arguments
                                             .iter()
                                             .map(|a| {
-                                                let gql_type_name = scalar_to_graphql_type(&a.scalar_type);
+                                                let gql_type_name = db_scalar_to_graphql_type(&a.scalar_type);
                                                 let type_str = if a.nullable {
                                                     gql_type_name.to_string()
                                                 } else {
@@ -412,7 +412,7 @@ async fn introspect_and_hot_reload(
                                         .arguments
                                         .iter()
                                         .map(|a| {
-                                            let gql_type = scalar_to_graphql_type(&a.scalar_type);
+                                            let gql_type = db_scalar_to_graphql_type(&a.scalar_type);
                                             let type_str = if a.nullable {
                                                 gql_type.to_string()
                                             } else {
@@ -489,6 +489,14 @@ async fn introspect_and_hot_reload(
             // Convert modified metadata back to string
             metadata_json = serde_json::to_string(&meta)
                 .map_err(|e| anyhow::anyhow!("Failed to serialize modified metadata: {}", e))?;
+            
+            // Write modified metadata back to disk with native queries
+            let default_output_dir = "./static/metadata_generated".to_string();
+            let output_dir = request.output_dir.as_ref().unwrap_or(&default_output_dir);
+            let metadata_path = std::path::PathBuf::from(output_dir).join("metadata.json");
+            tokio::fs::write(&metadata_path, &metadata_json).await
+                .map_err(|e| anyhow::anyhow!("Failed to write modified metadata to file: {}", e))?;
+            tracing::info!("✅ Modified metadata (with native queries) written to: {:?}", metadata_path);
         } else {
             tracing::info!("No native queries in EngineState cache");
         }

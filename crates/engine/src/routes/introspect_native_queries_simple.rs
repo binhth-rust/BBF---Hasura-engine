@@ -595,7 +595,7 @@ pub fn patch_metadata_with_native_queries(
                                 .columns
                                 .iter()
                                 .map(|c| {
-                                    let gql_type_name = scalar_to_graphql_type(&c.scalar_type);
+                                    let gql_type_name = super::introspect::db_scalar_to_graphql_type(&c.scalar_type);
                                     let type_str = if c.nullable {
                                         gql_type_name.to_string()
                                     } else {
@@ -642,7 +642,7 @@ pub fn patch_metadata_with_native_queries(
                                 .arguments
                                 .iter()
                                 .map(|a| {
-                                    let gql_type = scalar_to_graphql_type(&a.scalar_type);
+                                    let gql_type = super::introspect::db_scalar_to_graphql_type(&a.scalar_type);
                                     let type_str = if a.nullable {
                                         gql_type.to_string()
                                     } else {
@@ -676,7 +676,7 @@ pub fn patch_metadata_with_native_queries(
                                     .arguments
                                     .iter()
                                     .map(|a| {
-                                        let gql_type_name = scalar_to_graphql_type(&a.scalar_type);
+                                        let gql_type_name = super::introspect::db_scalar_to_graphql_type(&a.scalar_type);
                                         let type_str = if a.nullable {
                                             gql_type_name.to_string()
                                         } else {
