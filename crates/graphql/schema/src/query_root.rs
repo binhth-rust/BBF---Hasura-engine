@@ -24,6 +24,8 @@ pub fn query_root_schema(
     gds: &GDS,
     query_root_type_name: &TypeName,
 ) -> Result<gql_schema::Object<GDS>, crate::Error> {
+    eprintln!("🔍 DEBUG query_root_schema: Total models in GDS: {}", gds.metadata.models.len());
+    
     let mut fields = BTreeMap::new();
     for model in gds.metadata.models.values() {
         for select_unique in &model.graphql_api.select_uniques {
@@ -44,6 +46,7 @@ pub fn query_root_schema(
                 select_many,
                 query_root_type_name,
             )?;
+            eprintln!("    ✅ Added select_many field: {:?}", field_name);
             fields.insert(field_name, field);
         }
         if let Some(select_aggregate) = &model.graphql_api.select_aggregate {
@@ -143,6 +146,11 @@ pub fn query_root_schema(
                 field_name: apollo_federation_service_field.name,
             });
         }
+    }
+
+    eprintln!("🔍 DEBUG query_root_schema: Total fields in Query root: {}", fields.len());
+    for (field_name, _field) in fields.iter() {
+        eprintln!("  Field: {:?}", field_name);
     }
 
     Ok(gql_schema::Object::new(

@@ -49,7 +49,9 @@ pub(crate) fn select_many_field(
     ),
     crate::Error,
 > {
+    eprintln!("🔍 select_many_field called for model");
     let query_root_field = select_many.query_root_field.clone();
+    eprintln!("  Query root field: {:?}", query_root_field);
     let mut arguments = generate_select_many_arguments(builder, model)?;
 
     add_model_arguments_field(
