@@ -111,6 +111,53 @@ async fn introspect_and_hot_reload(
     state: &EngineState,
     request: IntrospectRequest,
 ) -> anyhow::Result<(String, Option<String>, usize, String)> {
+    // 0.5. Load native queries first (populate cache before database introspection)
+    tracing::info!("Step 0.5: Loading native queries from SQL files...");
+    {
+        use crate::services::{
+            database_detector::DatabaseType,
+            sql_directory_scanner::SqlDirectoryScanner,
+        };
+        use std::path::PathBuf;
+        
+        let connection_uri = std::env::var("POSTGRES_DATABASE_URL").unwrap_or_else(|_| {
+            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string()
+        });
+
+        // Detect database type and scan for SQL files
+        if let Ok(db_type) = DatabaseType::from_connection_string(&connection_uri) {
+            let base_dir = PathBuf::from("./queries");
+            let scanner = SqlDirectoryScanner::new(base_dir, db_type);
+            
+            if scanner.check_database_directory_exists() {
+                if let Ok(sql_files) = scanner.scan().await {
+                    tracing::info!("Found {} SQL files to scan", sql_files.len());
+                    
+                    let mut native_queries = Vec::new();
+                    for file_info in &sql_files {
+                        match crate::routes::introspect_native_queries_simple::extract_native_query_metadata(&connection_uri, file_info).await {
+                            Ok(entry) => {
+                                tracing::info!("✅ Loaded native query: {}", entry.qualified_name);
+                                native_queries.push(entry);
+                            }
+                            Err(e) => {
+                                tracing::warn!("⚠️ Could not load {}: {}", file_info.get_query_name(), e);
+                            }
+                        }
+                    }
+                    
+                    if !native_queries.is_empty() {
+                        let mut cache = state.native_queries_cache.write().await;
+                        *cache = native_queries.clone();
+                        tracing::info!("✅ Cached {} native queries", native_queries.len());
+                    }
+                }
+            }
+        } else {
+            tracing::warn!("Could not detect database type for native query loading");
+        }
+    }
+
     // 1. Introspect database
     tracing::info!("Step 1: Introspecting database...");
     let (config_path, introspected_config, tables_count) = introspect_database_internal(&request).await?;

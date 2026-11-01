@@ -5843,6 +5843,332 @@
         "foreignRelations": {},
         "description": "dangkiem:KieuLoaiPhuongTienDuongSat"
       },
+      "flex_asset_nodes": {
+        "schemaName": "public",
+        "tableName": "flex_asset_nodes",
+        "columns": {
+          "created_at": {
+            "name": "created_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "created_by": {
+            "name": "created_by",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "deleted_at": {
+            "name": "deleted_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "description": {
+            "name": "description",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "metadata": {
+            "name": "metadata",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "name": {
+            "name": "name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "description": null
+          },
+          "node_type": {
+            "name": "node_type",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "node_uid": {
+            "name": "node_uid",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "description": null
+          },
+          "parent_uid": {
+            "name": "parent_uid",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "updated_at": {
+            "name": "updated_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {
+          "flex_asset_nodes_node_uid_key": [
+            "node_uid"
+          ],
+          "flex_asset_nodes_pkey": [
+            "id"
+          ]
+        },
+        "foreignRelations": {
+          "flex_asset_nodes_parent_uid_fkey": {
+            "foreignSchema": "public",
+            "foreignTable": "flex_asset_nodes",
+            "columnMapping": {
+              "parent_uid": "node_uid"
+            }
+          }
+        },
+        "description": null
+      },
+      "flex_assets": {
+        "schemaName": "public",
+        "tableName": "flex_assets",
+        "columns": {
+          "asset_uid": {
+            "name": "asset_uid",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "description": null
+          },
+          "created_at": {
+            "name": "created_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "created_by": {
+            "name": "created_by",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "deleted_at": {
+            "name": "deleted_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "description": {
+            "name": "description",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "file_size": {
+            "name": "file_size",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "file_type": {
+            "name": "file_type",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "is_latest": {
+            "name": "is_latest",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "metadata": {
+            "name": "metadata",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "mime_type": {
+            "name": "mime_type",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "name": {
+            "name": "name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "description": null
+          },
+          "node_uid": {
+            "name": "node_uid",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nonNullable",
+            "description": null
+          },
+          "parent_version_id": {
+            "name": "parent_version_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "storage_metadata": {
+            "name": "storage_metadata",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "storage_path": {
+            "name": "storage_path",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "storage_provider": {
+            "name": "storage_provider",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "tags": {
+            "name": "tags",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "updated_at": {
+            "name": "updated_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nonNullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          },
+          "version": {
+            "name": "version",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {
+          "flex_assets_asset_uid_key": [
+            "asset_uid"
+          ],
+          "flex_assets_node_uid_name_deleted_at_key": [
+            "deleted_at",
+            "name",
+            "node_uid"
+          ],
+          "flex_assets_pkey": [
+            "id"
+          ]
+        },
+        "foreignRelations": {
+          "flex_assets_node_uid_fkey": {
+            "foreignSchema": "public",
+            "foreignTable": "flex_asset_nodes",
+            "columnMapping": {
+              "node_uid": "node_uid"
+            }
+          },
+          "flex_assets_parent_version_id_fkey": {
+            "foreignSchema": "public",
+            "foreignTable": "flex_assets",
+            "columnMapping": {
+              "parent_version_id": "id"
+            }
+          }
+        },
+        "description": null
+      },
       "flexcore_flex_analytics_cube_schemas": {
         "schemaName": "flexcore",
         "tableName": "flex_analytics_cube_schemas",
@@ -20226,6 +20552,16 @@
             "nullable": "nullable",
             "description": null
           },
+          "search_vector": {
+            "name": "search_vector",
+            "type": {
+              "scalarType": "tsvector"
+            },
+            "nullable": "nullable",
+            "hasDefault": "hasDefault",
+            "isGenerated": "stored",
+            "description": null
+          },
           "sitemap_app": {
             "name": "sitemap_app",
             "type": {
@@ -24144,6 +24480,630 @@
         "foreignRelations": {},
         "description": null
       },
+      "flexcore_v_asset_nodes_closure": {
+        "schemaName": "flexcore",
+        "tableName": "v_asset_nodes_closure",
+        "columns": {
+          "ancestor_id": {
+            "name": "ancestor_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "descendant_id": {
+            "name": "descendant_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tenant_id": {
+            "name": "tenant_id",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Virtual closure table for asset nodes built from parent_id relationships."
+      },
+      "flexcore_v_asset_nodes_statistics": {
+        "schemaName": "flexcore",
+        "tableName": "v_asset_nodes_statistics",
+        "columns": {
+          "file_count": {
+            "name": "file_count",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "folder_count": {
+            "name": "folder_count",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "organization_count": {
+            "name": "organization_count",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "root_nodes": {
+            "name": "root_nodes",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tenant_id": {
+            "name": "tenant_id",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "total_nodes": {
+            "name": "total_nodes",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "vaulted_nodes": {
+            "name": "vaulted_nodes",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Statistics about asset nodes per tenant."
+      },
+      "flexcore_v_asset_nodes_tree": {
+        "schemaName": "flexcore",
+        "tableName": "v_asset_nodes_tree",
+        "columns": {
+          "asset_id": {
+            "name": "asset_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_names": {
+            "name": "breadcrumb_names",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "created_at": {
+            "name": "created_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "created_by": {
+            "name": "created_by",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "created_org_id": {
+            "name": "created_org_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "custodian_id": {
+            "name": "custodian_id",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "data_status": {
+            "name": "data_status",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "data_version": {
+            "name": "data_version",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "has_children": {
+            "name": "has_children",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "indented_name": {
+            "name": "indented_name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "is_vaulted": {
+            "name": "is_vaulted",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "node_name": {
+            "name": "node_name",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "node_type": {
+            "name": "node_type",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_id": {
+            "name": "parent_id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path": {
+            "name": "path",
+            "type": {
+              "scalarType": "ltree"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path_ids": {
+            "name": "path_ids",
+            "type": {
+              "arrayType": {
+                "scalarType": "uuid"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "quality_score": {
+            "name": "quality_score",
+            "type": {
+              "scalarType": "int2"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "quality_status": {
+            "name": "quality_status",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "scope": {
+            "name": "scope",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "source_ref_id": {
+            "name": "source_ref_id",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "source_type": {
+            "name": "source_type",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tenant_id": {
+            "name": "tenant_id",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tree_path": {
+            "name": "tree_path",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "updated_at": {
+            "name": "updated_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "updated_by": {
+            "name": "updated_by",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "vault_expires_at": {
+            "name": "vault_expires_at",
+            "type": {
+              "scalarType": "timestamptz"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Hierarchical tree view of asset nodes with ALL original fields plus tree metadata."
+      },
+      "flexcore_v_sitemap_closure": {
+        "schemaName": "flexcore",
+        "tableName": "v_sitemap_closure",
+        "columns": {
+          "ancestor_code": {
+            "name": "ancestor_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "descendant_code": {
+            "name": "descendant_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path_codes": {
+            "name": "path_codes",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Virtual closure table for sitemap tree structure."
+      },
+      "flexcore_v_sitemap_statistics": {
+        "schemaName": "flexcore",
+        "tableName": "v_sitemap_statistics",
+        "columns": {
+          "hidden_items": {
+            "name": "hidden_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "max_order": {
+            "name": "max_order",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_items": {
+            "name": "parent_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "root_items": {
+            "name": "root_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "total_items": {
+            "name": "total_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Statistics about sitemap items per application."
+      },
+      "flexcore_v_sitemap_tree": {
+        "schemaName": "flexcore",
+        "tableName": "v_sitemap_tree",
+        "columns": {
+          "attributes": {
+            "name": "attributes",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_codes": {
+            "name": "breadcrumb_codes",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_names": {
+            "name": "breadcrumb_names",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "class_icons": {
+            "name": "class_icons",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "created_at": {
+            "name": "created_at",
+            "type": {
+              "scalarType": "timestamp"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "description": {
+            "name": "description",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "has_children": {
+            "name": "has_children",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "indented_name": {
+            "name": "indented_name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "is_hidden": {
+            "name": "is_hidden",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_code": {
+            "name": "parent_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path_url": {
+            "name": "path_url",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "permissions": {
+            "name": "permissions",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_code": {
+            "name": "sitemap_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_name": {
+            "name": "sitemap_name",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tree_path": {
+            "name": "tree_path",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "updated_at": {
+            "name": "updated_at",
+            "type": {
+              "scalarType": "timestamp"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "view_order": {
+            "name": "view_order",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Hierarchical sitemap tree with ALL original fields plus tree metadata."
+      },
       "flexcore_view_active_user_contexts": {
         "schemaName": "flexcore",
         "tableName": "view_active_user_contexts",
@@ -24216,6 +25176,396 @@
         "uniquenessConstraints": {},
         "foreignRelations": {},
         "description": null
+      },
+      "flexcore_view_sitemap_breadcrumb_flat": {
+        "schemaName": "flexcore",
+        "tableName": "view_sitemap_breadcrumb_flat",
+        "columns": {
+          "breadcrumb_codes": {
+            "name": "breadcrumb_codes",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_name_item": {
+            "name": "breadcrumb_name_item",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_names": {
+            "name": "breadcrumb_names",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "has_children": {
+            "name": "has_children",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "indented_name": {
+            "name": "indented_name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_code": {
+            "name": "parent_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_code": {
+            "name": "sitemap_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_name": {
+            "name": "sitemap_name",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tree_path": {
+            "name": "tree_path",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Flattened breadcrumb view - each breadcrumb item becomes a separate row."
+      },
+      "flexcore_view_sitemap_closure": {
+        "schemaName": "flexcore",
+        "tableName": "view_sitemap_closure",
+        "columns": {
+          "ancestor_code": {
+            "name": "ancestor_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "descendant_code": {
+            "name": "descendant_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path_codes": {
+            "name": "path_codes",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Virtual closure table for sitemap tree structure."
+      },
+      "flexcore_view_sitemap_statistics": {
+        "schemaName": "flexcore",
+        "tableName": "view_sitemap_statistics",
+        "columns": {
+          "hidden_items": {
+            "name": "hidden_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "max_order": {
+            "name": "max_order",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_items": {
+            "name": "parent_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "root_items": {
+            "name": "root_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "total_items": {
+            "name": "total_items",
+            "type": {
+              "scalarType": "int8"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Statistics about sitemap items per application."
+      },
+      "flexcore_view_sitemap_tree": {
+        "schemaName": "flexcore",
+        "tableName": "view_sitemap_tree",
+        "columns": {
+          "attributes": {
+            "name": "attributes",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_codes": {
+            "name": "breadcrumb_codes",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_names": {
+            "name": "breadcrumb_names",
+            "type": {
+              "arrayType": {
+                "scalarType": "text"
+              }
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "breadcrumb_search_text": {
+            "name": "breadcrumb_search_text",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "class_icons": {
+            "name": "class_icons",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "created_at": {
+            "name": "created_at",
+            "type": {
+              "scalarType": "timestamp"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "depth": {
+            "name": "depth",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "description": {
+            "name": "description",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "has_children": {
+            "name": "has_children",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "id": {
+            "name": "id",
+            "type": {
+              "scalarType": "uuid"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "indented_name": {
+            "name": "indented_name",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "is_hidden": {
+            "name": "is_hidden",
+            "type": {
+              "scalarType": "bool"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "parent_code": {
+            "name": "parent_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "path_url": {
+            "name": "path_url",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "permissions": {
+            "name": "permissions",
+            "type": {
+              "scalarType": "jsonb"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_app": {
+            "name": "sitemap_app",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_code": {
+            "name": "sitemap_code",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "sitemap_name": {
+            "name": "sitemap_name",
+            "type": {
+              "scalarType": "varchar"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "tree_path": {
+            "name": "tree_path",
+            "type": {
+              "scalarType": "text"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "updated_at": {
+            "name": "updated_at",
+            "type": {
+              "scalarType": "timestamp"
+            },
+            "nullable": "nullable",
+            "description": null
+          },
+          "view_order": {
+            "name": "view_order",
+            "type": {
+              "scalarType": "int4"
+            },
+            "nullable": "nullable",
+            "description": null
+          }
+        },
+        "uniquenessConstraints": {},
+        "foreignRelations": {},
+        "description": "Hierarchical sitemap tree with ALL original fields plus tree metadata."
       },
       "flexcore_view_user_accessible_tenants": {
         "schemaName": "flexcore",

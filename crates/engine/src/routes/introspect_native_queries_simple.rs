@@ -241,7 +241,7 @@ pub async fn handle_introspect_native_queries(
 
 // ─── Extract full metadata for one SQL file ───────────────────────────────────
 
-async fn extract_native_query_metadata(
+pub async fn extract_native_query_metadata(
     connection_uri: &str,
     file_info: &SqlFileInfo,
 ) -> Result<NativeQueryEntry, String> {
