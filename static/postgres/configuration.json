@@ -37068,7 +37068,7 @@
           }
         },
         "arguments": {
-          "input_value": {
+          "inputValue": {
             "name": "input_value",
             "type": {
               "scalarType": "int4"
@@ -37081,35 +37081,35 @@
       "persons_search_persons": {
         "sql": "\nSELECT \n    created_at,\n    created_by,\n    created_org_id,\n    custodian_id,\n    data_status\nFROM bxd_core.dlc_ca_nhan\nWHERE custodian_id = {{custodian_id}}\nORDER BY created_at DESC\nLIMIT {{limit}};",
         "columns": {
-          "created_at": {
+          "createdAt": {
             "name": "created_at",
             "type": {
               "scalarType": "timestamptz"
             },
             "nullable": "nullable"
           },
-          "created_by": {
+          "createdBy": {
             "name": "created_by",
             "type": {
               "scalarType": "varchar"
             },
             "nullable": "nonNullable"
           },
-          "created_org_id": {
+          "createdOrgId": {
             "name": "created_org_id",
             "type": {
               "scalarType": "uuid"
             },
             "nullable": "nullable"
           },
-          "custodian_id": {
+          "custodianId": {
             "name": "custodian_id",
             "type": {
               "scalarType": "varchar"
             },
             "nullable": "nonNullable"
           },
-          "data_status": {
+          "dataStatus": {
             "name": "data_status",
             "type": {
               "scalarType": "varchar"
@@ -37118,7 +37118,7 @@
           }
         },
         "arguments": {
-          "custodian_id": {
+          "custodianId": {
             "name": "custodian_id",
             "type": {
               "scalarType": "text"
