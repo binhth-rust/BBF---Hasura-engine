@@ -625,7 +625,7 @@ pub fn patch_metadata_with_native_queries(
                         for nq in native_queries {
                             let type_name = to_pascal_case(&nq.qualified_name);
                             let graphql_type_name = format!("NativeQuery{}", type_name);
-                            let graphql_select_name = format!("nativeQuery{}", type_name);
+                            let graphql_select_name = to_camel_case(&nq.qualified_name);
 
                             // ObjectType: fields are an ARRAY (not map)
                             let fields_array: Vec<serde_json::Value> = nq
