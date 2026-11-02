@@ -328,14 +328,17 @@ async fn inject_and_reload(
     // Build nativeQueries section in v4 format
     let mut native_queries_json = serde_json::Map::new();
     for nq in native_queries {
+        // KEY: Use camelCase keys (matching GraphQL field names) so translation layer can find them
+        // VALUE: Keep snake_case in "name" field for actual SQL column reference
         let columns_map: serde_json::Map<String, serde_json::Value> = nq
             .columns
             .iter()
             .map(|c| {
+                let graphql_field_name = to_camel_case(&c.name);  // Key = camelCase for GraphQL
                 (
-                    c.name.clone(),
+                    graphql_field_name,
                     serde_json::json!({
-                        "name": c.name,
+                        "name": c.name,  // Actual database column name (snake_case)
                         "type": { "scalarType": c.scalar_type },
                         "nullable": if c.nullable { "nullable" } else { "nonNullable" }
                     }),
@@ -347,10 +350,11 @@ async fn inject_and_reload(
             .arguments
             .iter()
             .map(|a| {
+                let graphql_arg_name = to_camel_case(&a.name);  // Key = camelCase for GraphQL
                 (
-                    a.name.clone(),
+                    graphql_arg_name,
                     serde_json::json!({
-                        "name": a.name,
+                        "name": a.name,  // Actual database argument name (snake_case)
                         "type": { "scalarType": a.scalar_type },
                         "nullable": if a.nullable { "nullable" } else { "nonNullable" }
                     }),
