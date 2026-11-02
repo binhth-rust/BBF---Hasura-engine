@@ -314,7 +314,7 @@ async fn inject_and_reload(
     native_queries: &[NativeQueryEntry],
 ) -> anyhow::Result<()> {
     let config_dir = std::env::var("POSTGRES_METADATA_PATH")
-        .unwrap_or_else(|_| "./static/metadata_generated".to_string());
+        .unwrap_or_else(|_| "./static/postgres".to_string());
     let config_path = PathBuf::from(&config_dir).join("configuration.json");
 
     // Read existing configuration.json
@@ -455,6 +455,39 @@ async fn inject_and_reload(
     }
 
     tracing::info!("🔄 GraphQL schema hot-reloaded with native queries");
+
+    // CRITICAL: Reload the connector with updated configuration
+    if let Some(connector_pool) = &state.connector_pool {
+        tracing::info!("🔄 Reloading PostgreSQL connector with updated configuration...");
+        
+        // Re-parse configuration with native queries
+        let parsed_config = ndc_postgres_configuration::parse_configuration(PathBuf::from(&config_dir).as_path())
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to parse config for connector reload: {}", e))?;
+
+        let environment = ndc_postgres_configuration::environment::ProcessEnvironment {};
+        let mut configuration = ndc_postgres_configuration::make_runtime_configuration(parsed_config, environment)
+            .map_err(|e| anyhow::anyhow!("Failed to build runtime configuration: {}", e))?;
+
+        // Set mutations_version to V2 (same as initial setup)
+        configuration.mutations_version = Some(query_engine_metadata::metadata::mutations::MutationsVersion::V2);
+        configuration.mutations_prefix = Some(String::new());
+
+        let config = data_connector_layer::ConnectorConfig {
+            name: "postgres".to_string(),
+            connector_type: data_connector_layer::ConnectorType::Postgres,
+            database_url: connection_uri.to_string(),
+            configuration,
+        };
+
+        connector_pool.reload_connector(config).await
+            .map_err(|e| anyhow::anyhow!("Failed to reload connector: {}", e))?;
+        
+        tracing::info!("✅ PostgreSQL connector reloaded with native queries");
+    } else {
+        tracing::warn!("⚠️  Connector pool not available - running in HTTP mode, native queries won't execute via direct mode");
+    }
+
     Ok(())
 }
 
