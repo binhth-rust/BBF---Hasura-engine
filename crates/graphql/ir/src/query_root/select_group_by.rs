@@ -184,41 +184,6 @@ pub fn group_by_query(
                 }
             }
 
-            // Aggregates argument - which aggregations to compute
-            Annotation::Input(InputAnnotation::GroupBy(
-                GroupByInputAnnotation::GroupByAggregatesArgument,
-            )) => {
-                // Parse aggregates object - keys are aggregate names, values are aggregate specs
-                if let Some(agg_obj) = field_call_argument.value.as_nullable(
-                    &flags.validate_non_null_graphql_variables,
-                    normalized_ast::Value::as_object,
-                )? {
-                    for (agg_name_ast, agg_value) in agg_obj {
-                        // Each aggregate has a name and a value object
-                        let aggregate_name = open_dds::query::Name::new(agg_name_ast.to_string().into());
-
-                        // Parse aggregate value - for now, support simple count
-                        // TODO: Parse other aggregate functions (sum, avg, min, max, etc.)
-                        let _agg_obj_inner = agg_value.value.as_object()?;
-
-                        // For now, create a simple count aggregate
-                        let function_name_identifier = open_dds::identifier::Identifier::new("_count".to_string())
-                            .map_err(|_| error::Error::from(error::InternalEngineError::InternalGeneric {
-                                description: "Invalid aggregate function name".to_string(),
-                            }))?;
-
-                        let function_name = open_dds::aggregates::AggregationFunctionName::new(function_name_identifier);
-
-                        let aggregate = open_dds::query::Aggregate {
-                            function: open_dds::query::AggregationFunction::Custom { name: function_name },
-                            operand: None,
-                        };
-
-                        aggregates.insert(aggregate_name, aggregate);
-                    }
-                }
-            }
-
             // Filter input (pre-aggregation WHERE)
             Annotation::Input(InputAnnotation::BooleanExpression(
                 BooleanExpressionAnnotation::BooleanExpressionRootField,

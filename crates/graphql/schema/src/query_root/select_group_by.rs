@@ -90,7 +90,7 @@ pub fn generate_select_group_by_arguments(
     // Add filter argument (pre-aggregation WHERE clause) - reuse model's filter
     if let Some(filter_expression_type) = &model.filter_expression_type {
         if let Some(graphql_config) = &filter_expression_type.graphql {
-            let filter_argument_name = lang_graphql::mk_name!("filter");
+            let filter_argument_name = lang_graphql::mk_name!("filter_input");
             model_filter_input::add_filter_input_argument_field(
                 &mut arguments,
                 &filter_argument_name,
@@ -145,22 +145,6 @@ pub fn generate_select_group_by_arguments(
             ast::TypeContainer::list_non_null(ast::TypeContainer::named_non_null(
                 gql_schema::RegisteredTypeName::string(),
             )),
-            None,
-            gql_schema::DeprecationStatus::NotDeprecated,
-        )),
-    );
-
-    // Add aggregates argument - which aggregations to compute
-    let aggregates_argument_name = lang_graphql::mk_name!("aggregates");
-    arguments.insert(
-        aggregates_argument_name.clone(),
-        builder.allow_all_namespaced(gql_schema::InputField::new(
-            aggregates_argument_name,
-            Some("Aggregations to compute".to_string()),
-            types::Annotation::Input(types::InputAnnotation::GroupBy(
-                types::GroupByInputAnnotation::GroupByAggregatesArgument,
-            )),
-            ast::TypeContainer::named_null(gql_schema::RegisteredTypeName::string()),
             None,
             gql_schema::DeprecationStatus::NotDeprecated,
         )),

@@ -235,8 +235,6 @@ pub enum BooleanExpressionAnnotation {
 pub enum GroupByInputAnnotation {
     /// The keys argument - which fields to group by
     GroupByKeysArgument,
-    /// The aggregates argument - which aggregations to compute
-    GroupByAggregatesArgument,
     /// The having argument - post-aggregation filter
     GroupByHavingArgument,
 }

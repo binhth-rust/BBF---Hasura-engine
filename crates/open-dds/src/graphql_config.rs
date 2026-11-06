@@ -215,8 +215,6 @@ pub struct AggregateGraphqlConfig {
 pub struct GroupByGraphqlConfig {
     /// The name of the keys argument for group by queries
     pub keys_argument_name: GraphQlFieldName,
-    /// The name of the aggregates argument for group by queries
-    pub aggregates_argument_name: GraphQlFieldName,
     /// The name of the filter argument for group by queries
     pub filter_argument_name: GraphQlFieldName,
     /// The name of the having argument for group by queries

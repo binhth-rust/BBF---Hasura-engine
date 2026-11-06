@@ -81,7 +81,6 @@ pub struct AggregateGraphqlConfig {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GroupByGraphqlConfig {
     pub keys_argument_name: ast::Name,
-    pub aggregates_argument_name: ast::Name,
     pub filter_argument_name: ast::Name,
     pub having_argument_name: ast::Name,
     pub order_by_argument_name: ast::Name,

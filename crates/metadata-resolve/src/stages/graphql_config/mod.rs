@@ -193,9 +193,6 @@ pub fn resolve_graphql_config(
                 .map(|group_by_config| -> Result<_, GraphqlConfigError> {
                     Ok(GroupByGraphqlConfig {
                         keys_argument_name: mk_name(group_by_config.keys_argument_name.as_str())?,
-                        aggregates_argument_name: mk_name(
-                            group_by_config.aggregates_argument_name.as_str(),
-                        )?,
                         filter_argument_name: mk_name(
                             group_by_config.filter_argument_name.as_str(),
                         )?,
@@ -297,8 +294,7 @@ fn fallback_graphql_config() -> &'static graphql_config::GraphqlConfig {
                 }),
                 group_by: Some(graphql_config::GroupByGraphqlConfig {
                     keys_argument_name: GraphQlFieldName::from("keys"),
-                    aggregates_argument_name: GraphQlFieldName::from("aggregates"),
-                    filter_argument_name: GraphQlFieldName::from("filter"),
+                    filter_argument_name: GraphQlFieldName::from("filter_input"),
                     having_argument_name: GraphQlFieldName::from("having"),
                     order_by_argument_name: GraphQlFieldName::from("orderBy"),
                     limit_argument_name: GraphQlFieldName::from("limit"),

@@ -250,7 +250,7 @@ async fn introspect_and_hot_reload(
                                                             } else {
                                                                 serde_json::json!({ "type": "named", "name": a.scalar_type })
                                                             };
-                                                            (a.name.clone(), serde_json::json!({ "type": ndc_type }))
+                                                            (to_camel_case(&a.name), serde_json::json!({ "type": ndc_type }))
                                                         })
                                                         .collect();
 
@@ -260,7 +260,10 @@ async fn introspect_and_hot_reload(
                                                         "arguments": args,
                                                         "type": to_pascal_case(&nq.qualified_name),
                                                         "uniqueness_constraints": {},
-                                                        "foreign_keys": {}
+                                                        "foreign_keys": {},
+                                                        "argumentMapping": nq.arguments.iter().map(|a| {
+                                                            (to_camel_case(&a.name), serde_json::json!(to_camel_case(&a.name)))
+                                                        }).collect::<serde_json::Map<_, _>>()
                                                     }));
                                                     tracing::info!("✅ Added NDC collection: {}", nq.qualified_name);
                                                 }
@@ -284,7 +287,7 @@ async fn introspect_and_hot_reload(
                                                             } else {
                                                                 serde_json::json!({ "type": "named", "name": a.scalar_type })
                                                             };
-                                                            (a.name.clone(), serde_json::json!({ "type": ndc_type }))
+                                                            (to_camel_case(&a.name), serde_json::json!({ "type": ndc_type }))
                                                         })
                                                         .collect();
 
@@ -446,7 +449,7 @@ async fn introspect_and_hot_reload(
                                         .arguments
                                         .iter()
                                         .map(|a| {
-                                            (to_camel_case(&a.name), serde_json::json!(a.name))
+                                            (to_camel_case(&a.name), serde_json::json!(to_camel_case(&a.name)))
                                         })
                                         .collect();
                                     
@@ -1448,6 +1451,9 @@ pub async fn generate_complete_metadata(
 
     // Track reverse relationships to avoid duplicates (one per table pair)
     let mut reverse_rels_tracked: HashSet<(String, String)> = HashSet::new();
+    
+    // Track used relationship names per source table to prevent duplicates
+    let mut used_relationship_names: HashMap<String, HashSet<String>> = HashMap::new();
 
     for fk in &foreign_keys {
         // Only process relationships for tables we're including
@@ -1468,7 +1474,7 @@ pub async fn generate_complete_metadata(
         };
 
         // Check for field name conflicts and add "Rel" suffix if needed
-        let relationship_name = {
+        let mut relationship_name = {
             let from_table_info = tables_to_process.iter()
                 .find(|(name, _)| name.as_str() == &fk.from_table)
                 .map(|(_, info)| info);
@@ -1481,12 +1487,33 @@ pub async fn generate_complete_metadata(
                 if field_names.contains(&base_relationship_name) {
                     format!("{}Rel", base_relationship_name)
                 } else {
-                    base_relationship_name
+                    base_relationship_name.clone()
                 }
             } else {
-                base_relationship_name
+                base_relationship_name.clone()
             }
         };
+        
+        // Check for duplicate relationship names and add numeric suffix if needed
+        let used_names = used_relationship_names
+            .entry(fk.from_table.clone())
+            .or_insert_with(HashSet::new);
+        
+        if used_names.contains(&relationship_name) {
+            // Relationship name already exists, add numeric suffix
+            let mut counter = 2;
+            let original_name = relationship_name.clone();
+            while used_names.contains(&relationship_name) {
+                relationship_name = format!("{}{}", original_name, counter);
+                counter += 1;
+            }
+            tracing::warn!(
+                "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                fk.from_table, original_name, relationship_name
+            );
+        }
+        
+        used_names.insert(relationship_name.clone());
 
         table_relationships
             .entry(fk.from_table.clone())
@@ -2387,6 +2414,9 @@ pub async fn generate_complete_metadata(
 
     // Track which (from_table, to_table) pairs we've already created reverse relationships for
     let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
+    
+    // Track used relationship names per source table to prevent duplicates
+    let mut used_relationship_names_objects: HashMap<String, HashSet<String>> = HashMap::new();
 
     for fk in &foreign_keys {
         // Only generate relationships for tables we're processing
@@ -2417,7 +2447,7 @@ pub async fn generate_complete_metadata(
 
         // Check if this relationship name conflicts with existing fields
         // If it does, add "Rel" suffix to avoid conflict
-        let relationship_name = {
+        let mut relationship_name = {
             let from_table_info = tables_to_process.iter()
                 .find(|(name, _)| name.as_str() == &fk.from_table)
                 .map(|(_, info)| info);
@@ -2436,6 +2466,27 @@ pub async fn generate_complete_metadata(
                 base_relationship_name.clone()
             }
         };
+        
+        // Check for duplicate relationship names and add numeric suffix if needed
+        let used_names = used_relationship_names_objects
+            .entry(fk.from_table.clone())
+            .or_insert_with(HashSet::new);
+        
+        if used_names.contains(&relationship_name) {
+            // Relationship name already exists, add numeric suffix
+            let mut counter = 2;
+            let original_name = relationship_name.clone();
+            while used_names.contains(&relationship_name) {
+                relationship_name = format!("{}{}", original_name, counter);
+                counter += 1;
+            }
+            tracing::warn!(
+                "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                fk.from_table, original_name, relationship_name
+            );
+        }
+        
+        used_names.insert(relationship_name.clone());
 
         // Forward Relationship (many-to-one or one-to-one): from_table -> to_table
         objects.push(json!({
@@ -2562,8 +2613,7 @@ pub async fn generate_complete_metadata(
                 },
                 "groupBy": {
                     "keysArgumentName": "keys",
-                    "aggregatesArgumentName": "aggregates",
-                    "filterArgumentName": "filter",
+                    "filterArgumentName": "filter_input",
                     "havingArgumentName": "having",
                     "orderByArgumentName": "orderBy",
                     "limitArgumentName": "limit",
