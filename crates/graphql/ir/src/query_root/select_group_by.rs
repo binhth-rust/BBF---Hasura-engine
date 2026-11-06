@@ -184,14 +184,47 @@ pub fn group_by_query(
                 }
             }
 
-            // Filter input (pre-aggregation WHERE)
-            Annotation::Input(InputAnnotation::BooleanExpression(
-                BooleanExpressionAnnotation::BooleanExpressionRootField,
+            // Filter input arguments - contains nested where/limit/offset/order_by
+            Annotation::Input(InputAnnotation::Model(
+                ModelInputAnnotation::ModelFilterInputArgument,
             )) => {
-                where_input = field_call_argument.value.as_nullable(
-                    &flags.validate_non_null_graphql_variables,
-                    normalized_ast::Value::as_object,
-                )?;
+                let filter_input_object = field_call_argument.value.as_object()?;
+                for filter_input_field_arg in filter_input_object.values() {
+                    match filter_input_field_arg.info.generic {
+                        // Where argument (the actual filter)
+                        Annotation::Input(InputAnnotation::BooleanExpression(
+                            BooleanExpressionAnnotation::BooleanExpressionRootField,
+                        )) => {
+                            if where_input.is_some() {
+                                return Err(error::InternalEngineError::UnexpectedAnnotation {
+                                    annotation: filter_input_field_arg.info.generic.clone(),
+                                }
+                                .into());
+                            }
+                            // where argument is optional
+                            if !filter_input_field_arg
+                                .value
+                                .is_null(&flags.validate_non_null_graphql_variables)
+                            {
+                                where_input = Some(filter_input_field_arg.value.as_object()?);
+                            }
+                        }
+                        // Ignore limit/offset/order_by in filter_input since they're handled as top-level args
+                        Annotation::Input(InputAnnotation::Model(
+                            ModelInputAnnotation::ModelLimitArgument
+                            | ModelInputAnnotation::ModelOffsetArgument
+                            | ModelInputAnnotation::ModelOrderByExpression,
+                        )) => {
+                            // Skip these - they should be passed as top-level arguments in GroupBy
+                        }
+                        _ => {
+                            return Err(error::InternalEngineError::UnexpectedAnnotation {
+                                annotation: filter_input_field_arg.info.generic.clone(),
+                            }
+                            .into());
+                        }
+                    }
+                }
             }
 
             // Order by argument
