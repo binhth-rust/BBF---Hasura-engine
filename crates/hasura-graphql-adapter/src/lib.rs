@@ -19,6 +19,7 @@ pub use config::AdapterConfig;
 mod config;
 mod error;
 mod introspect;
+// mod to_sql; // TODO: Fix API compatibility with v3
 
 /// Main adapter engine
 pub struct GraphQLAdapter {
@@ -163,5 +164,52 @@ impl GraphQLAdapter {
             .map_err(|e| GraphQLError::Serialization(e.to_string()))?;
 
         Ok(response_json)
+    }
+
+    /// Explain GraphQL query (return execution plan as JSON)
+    pub async fn explain_graphql(
+        &self,
+        query: &str,
+        variables: HashMap<String, Value>,
+    ) -> Result<Value, GraphQLError> {
+        use graphql_frontend::execute_explain;
+
+        let session = Session::admin(Role::new("admin"));
+
+        // Convert variables
+        let converted_variables: BTreeMap<Name, Value> = variables
+            .into_iter()
+            .filter_map(|(k, v)| Name::new(&k).ok().map(|name| (name, v)))
+            .collect();
+
+        let request = RawRequest {
+            operation_name: None,
+            query: query.to_string(),
+            variables: if converted_variables.is_empty() {
+                None
+            } else {
+                Some(converted_variables)
+            },
+        };
+
+        let graphql_state = self.state.graphql_state.read().await.clone();
+        let resolved_metadata = self.state.resolved_metadata.read().await.clone();
+        let headers = axum::http::HeaderMap::new();
+
+        let (_operation_type, explain_response) = execute_explain(
+            self.state.expose_internal_errors,
+            &self.state.http_context,
+            &*graphql_state,
+            &resolved_metadata,
+            &session,
+            &headers,
+            request,
+        )
+        .await;
+
+        let explain_json = serde_json::to_value(&explain_response)
+            .map_err(|e| GraphQLError::Serialization(e.to_string()))?;
+
+        Ok(explain_json)
     }
 }
