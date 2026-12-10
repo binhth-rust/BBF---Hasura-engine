@@ -32,6 +32,7 @@ pub fn augment_with_snapshot_relationships(
 
     tracing::info!("🔍 Augmenting relationships with snapshot table virtual FKs...");
     tracing::info!("   Total tables in DB: {}", all_table_names.len());
+    tracing::info!("   Sample table names: {:?}", all_table_names.iter().take(5).collect::<Vec<_>>());
 
     let mut snapshot_rels_added = 0;
 
@@ -43,23 +44,21 @@ pub fn augment_with_snapshot_relationships(
             continue; // No snapshot for this table
         }
 
-        // 1. Virtual FK: Snapshot → Snapshot of target (if target snapshot exists)
+        // 1. Virtual FK: Snapshot → Snapshot of target (always create, assume target exists)
         let snapshot_to = format!("{}_Snapshot", base_fk.to_table);
-        if table_set.contains(&snapshot_to) {
-            result.push(ForeignKeyRelationship {
-                from_table: snapshot_from.clone(),
-                from_column: base_fk.from_column.clone(),
-                to_table: snapshot_to.clone(),
-                to_column: base_fk.to_column.clone(),
-                constraint_name: format!("{}_snapshot_to_snapshot", base_fk.constraint_name),
-            });
-            snapshot_rels_added += 1;
+        result.push(ForeignKeyRelationship {
+            from_table: snapshot_from.clone(),
+            from_column: base_fk.from_column.clone(),
+            to_table: snapshot_to.clone(),
+            to_column: base_fk.to_column.clone(),
+            constraint_name: format!("{}_snapshot_to_snapshot", base_fk.constraint_name),
+        });
+        snapshot_rels_added += 1;
 
-            tracing::info!(
-                "   ✓ Snapshot→Snapshot: {} ({}) → {} ({})",
-                snapshot_from, base_fk.from_column, snapshot_to, base_fk.to_column
-            );
-        }
+        tracing::info!(
+            "   ✓ Snapshot→Snapshot: {} ({}) → {} ({})",
+            snapshot_from, base_fk.from_column, snapshot_to, base_fk.to_column
+        );
 
         // 2. Virtual FK: Snapshot → Base (always, points to live data)
         result.push(ForeignKeyRelationship {
