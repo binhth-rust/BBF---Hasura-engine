@@ -1004,12 +1004,12 @@ pub async fn generate_complete_metadata(
 
         // For snapshot virtual relationships: naming based on direction
         // Snapshot→Snapshot (outgoing): no suffix, same as base FK
-        // Snapshot→Base (outgoing): {field}Base
+        // Snapshot→Base (outgoing): {field}RelBase
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             // Keep base_relationship_name as-is for Snapshot→Snapshot
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            base_relationship_name = format!("{}Base", base_relationship_name);
+            base_relationship_name = format!("{}RelBase", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
@@ -2574,12 +2574,12 @@ pub async fn generate_complete_metadata(
 
         // For snapshot virtual relationships: naming based on direction
         // Snapshot→Snapshot (outgoing): no suffix, same as base FK
-        // Snapshot→Base (outgoing): {field}Base
+        // Snapshot→Base (outgoing): {field}RelBase
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             // Keep base_relationship_name as-is for Snapshot→Snapshot
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            base_relationship_name = format!("{}Base", base_relationship_name);
+            base_relationship_name = format!("{}RelBase", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
