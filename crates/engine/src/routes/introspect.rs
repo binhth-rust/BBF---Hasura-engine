@@ -1002,24 +1002,28 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: append RelSnapshot or RelBase suffix
-        // Snapshot→Snapshot: {fieldName}RelSnapshot (e.g., diemLyTrinhDiaChiTinhThanhRelSnapshot)
-        // Base→Snapshot: {fieldName}RelBase (e.g., idBanGhiRelBase)
+        // For snapshot virtual relationships: append suffix based on constraint type
+        // Snapshot→Snapshot: {fieldName}RelSnapshot
+        // Snapshot→Base: no suffix (use base relationship name)
+        // Base→Snapshot: {fieldName}RelBase
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             base_relationship_name = format!("{}RelSnapshot", base_relationship_name);
+        } else if fk.constraint_name.contains("snapshot_to_base") {
+            // Keep base_relationship_name as-is for Snapshot→Base
         } else if fk.constraint_name.contains("base_to_snapshot") {
             base_relationship_name = format!("{}RelBase", base_relationship_name);
         }
 
         // Check field conflict based on relationship type:
-        // - snapshot_to_snapshot: already has Snapshot suffix, skip conflict check
-        // - base_to_snapshot: array relationship from base, skip conflict check
+        // - snapshot_to_snapshot: has RelSnapshot suffix, skip conflict check
+        // - snapshot_to_base: same as normal base FKs, check conflict
+        // - base_to_snapshot: has RelBase suffix, skip conflict check
         // - base FKs: check field conflict and add Rel if needed
         let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
-            // Skip field conflict check for virtual snapshot FKs
+            // Skip field conflict check for snapshot_to_snapshot and base_to_snapshot (have suffixes)
             base_relationship_name.clone()
         } else if let Some(field_names) = table_column_names.get(from_table) {
-            // For base FKs: check field conflict and add Rel suffix if needed
+            // For base FKs and snapshot_to_base: check field conflict and add Rel suffix if needed
             if field_names.contains(&base_relationship_name) {
                 format!("{}Rel", base_relationship_name)
             } else {
@@ -2563,19 +2567,22 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: append RelSnapshot or RelBase suffix
-        // Snapshot→Snapshot: {fieldName}RelSnapshot (e.g., diemLyTrinhDiaChiTinhThanhRelSnapshot)
-        // Base→Snapshot: {fieldName}RelBase (e.g., idBanGhiRelBase)
+        // For snapshot virtual relationships: append suffix based on constraint type
+        // Snapshot→Snapshot: {fieldName}RelSnapshot
+        // Snapshot→Base: no suffix (use base relationship name)
+        // Base→Snapshot: {fieldName}RelBase
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             base_relationship_name = format!("{}RelSnapshot", base_relationship_name);
+        } else if fk.constraint_name.contains("snapshot_to_base") {
+            // Keep base_relationship_name as-is for Snapshot→Base
         } else if fk.constraint_name.contains("base_to_snapshot") {
             base_relationship_name = format!("{}RelBase", base_relationship_name);
         }
 
         // Check if this relationship name conflicts with existing fields
-        // Skip for snapshot FKs (snapshot_to_snapshot already has suffix, base_to_snapshot is array)
+        // Skip for snapshot_to_snapshot and base_to_snapshot (have suffixes)
         let mut relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
-            // Snapshot FKs: skip field conflict check
+            // Skip field conflict check
             base_relationship_name.clone()
         } else {
             let from_table_info = tables_to_process.iter()

@@ -61,7 +61,22 @@ pub fn augment_with_snapshot_relationships(
             );
         }
 
-        // 2. Virtual FK: Base → Snapshot (reverse relationship, array)
+        // 2. Virtual FK: Snapshot → Base (always, points to live data)
+        result.push(ForeignKeyRelationship {
+            from_table: snapshot_from.clone(),
+            from_column: base_fk.from_column.clone(),
+            to_table: base_fk.to_table.clone(),
+            to_column: base_fk.to_column.clone(),
+            constraint_name: format!("{}_snapshot_to_base", base_fk.constraint_name),
+        });
+        snapshot_rels_added += 1;
+
+        tracing::info!(
+            "   ✓ Snapshot→Base: {} ({}) → {} ({})",
+            snapshot_from, base_fk.from_column, base_fk.to_table, base_fk.to_column
+        );
+
+        // 3. Virtual FK: Base → Snapshot (reverse relationship, array)
         // This is a virtual reverse relationship from base table to its snapshot
         result.push(ForeignKeyRelationship {
             from_table: base_fk.to_table.clone(),
