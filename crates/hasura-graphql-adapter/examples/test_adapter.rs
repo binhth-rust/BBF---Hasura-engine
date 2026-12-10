@@ -12,10 +12,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══════════════════════════\n");
 
     // Configure adapter
-    let database_url = "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos";
+    let database_url = std::env::var("POSTGRES_DATABASE_URL")
+        .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
     let metadata_path = std::env::temp_dir().join("test_metadata");
 
-    println!("📍 Database: postgresql://flexos_admin:***@10.3.16.37:5432/flexos");
+    println!("📍 Database: {}", database_url.split('@').next().unwrap_or(""));
     println!("📁 Metadata path: {}\n", metadata_path.display());
 
     let config = AdapterConfig::new(database_url, metadata_path)
