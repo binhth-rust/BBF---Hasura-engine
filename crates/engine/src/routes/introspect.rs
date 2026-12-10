@@ -990,8 +990,8 @@ pub async fn generate_complete_metadata(
     for fk in &foreign_keys {
         let from_table = &fk.from_table;
         let to_table = &fk.to_table;
-        let from_type_name = to_pascal_case(from_table);
-        let to_type_name = to_pascal_case(to_table);
+        let from_type_name = to_graphql_type_name(from_table);
+        let to_type_name = to_graphql_type_name(to_table);
 
         // Forward relationship: from_table -> to_table (based on column name)
         let mut base_relationship_name = if fk.from_column.ends_with("_id") {
@@ -1014,7 +1014,7 @@ pub async fn generate_complete_metadata(
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
-            let snapshot_table_name = to_pascal_case(&fk.to_table.trim_end_matches("_Snapshot"));
+            let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
             let field_name = to_pascal_case(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
@@ -2584,7 +2584,7 @@ pub async fn generate_complete_metadata(
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
-            let snapshot_table_name = to_pascal_case(&fk.to_table.trim_end_matches("_Snapshot"));
+            let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
             let field_name = to_pascal_case(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
