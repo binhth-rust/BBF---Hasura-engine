@@ -2902,10 +2902,25 @@ fn column_to_ndc_type(
 fn to_pascal_case(s: &str) -> String {
     s.split('_')
         .map(|word| {
-            let mut chars = word.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().chain(chars).collect(),
+            if word.is_empty() {
+                return String::new();
+            }
+            // Check if word is all uppercase (e.g., DLC, KCHTDB)
+            let is_all_caps = word.chars().all(|c| c.is_uppercase() || !c.is_alphabetic());
+
+            if is_all_caps && word.len() > 1 {
+                // Convert all-caps word: only first char uppercase, rest lowercase
+                let mut chars = word.chars();
+                let first = chars.next().unwrap();
+                let rest: String = chars.map(|c| c.to_lowercase().to_string()).collect();
+                format!("{}{}", first.to_uppercase(), rest)
+            } else {
+                // Regular word: uppercase first char, keep rest as-is
+                let mut chars = word.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
             }
         })
         .collect()
