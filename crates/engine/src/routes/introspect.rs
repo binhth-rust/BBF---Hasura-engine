@@ -891,7 +891,21 @@ pub async fn generate_complete_metadata(
         all_tables.iter()
             .filter(|(table_name, _)| {
                 let full_name = table_name.as_str().to_string();
-                allowed_set.contains(&full_name)
+
+                // Allow base tables from flex_models
+                if allowed_set.contains(&full_name) {
+                    return true;
+                }
+
+                // Also allow snapshot tables if their base table is allowed
+                if full_name.ends_with("_Snapshot") {
+                    let base_table = full_name.trim_end_matches("_Snapshot");
+                    if allowed_set.contains(base_table) {
+                        return true;
+                    }
+                }
+
+                false
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
@@ -936,9 +950,9 @@ pub async fn generate_complete_metadata(
     );
     // Now foreign_keys contains: base FKs + snapshot virtual FKs
 
-    // Build relationship mapping: table_name -> Vec<(relationship_name, target_type_name)>
-    // This will be used when generating BooleanExpressionType for each table
-    let mut table_relationships: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    // Build unified relationship mapping: table_name -> Vec<(relationship_name, target_type_name)>
+    // Used by BOTH BooleanExpressionType generation AND Relationship objects generation
+    let mut relationship_map: HashMap<String, Vec<(String, String)>> = HashMap::new();
 
     // Build a map to check uniqueness constraints for determining one-to-one vs one-to-many
     let all_tables_map = &filtered_tables;
@@ -959,6 +973,20 @@ pub async fn generate_complete_metadata(
     // Track which (from_table, to_table) pairs we've already created reverse relationships for
     let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
 
+    // Track used relationship names per table to handle duplicates (same as Relationship objects generation)
+    let mut used_relationship_names_map: HashMap<String, HashSet<String>> = HashMap::new();
+
+    // Pre-build a map of table_name -> column_names for field conflict checking
+    let table_column_names: HashMap<String, Vec<String>> = filtered_tables
+        .iter()
+        .map(|(table_name, table_info)| {
+            let columns: Vec<String> = table_info.columns.keys()
+                .map(|k| to_camel_case(k.as_str()))
+                .collect();
+            (table_name.as_str().to_string(), columns)
+        })
+        .collect();
+
     for fk in &foreign_keys {
         let from_table = &fk.from_table;
         let to_table = &fk.to_table;
@@ -966,7 +994,7 @@ pub async fn generate_complete_metadata(
         let to_type_name = to_pascal_case(to_table);
 
         // Forward relationship: from_table -> to_table (based on column name)
-        let base_relationship_name = if fk.from_column.ends_with("_id") {
+        let mut base_relationship_name = if fk.from_column.ends_with("_id") {
             to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
         } else if fk.from_column.ends_with("_by") {
             format!("{}User", to_camel_case(&fk.from_column))
@@ -974,17 +1002,83 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
+        // For snapshot virtual relationships: add suffix to distinguish
+        // Only Snapshot→Snapshot needs suffix (forward relationship on snapshot tables)
+        // Base→Snapshot doesn't need suffix (reverse array relationship, different name pattern)
+        if fk.constraint_name.contains("snapshot_to_snapshot") {
+            base_relationship_name = format!("{}Snapshot", base_relationship_name);
+        }
+        // base_to_snapshot: keep original name (no suffix needed)
+
+        // Check field conflict based on relationship type:
+        // - snapshot_to_snapshot: already has Snapshot suffix, skip conflict check
+        // - base_to_snapshot: array relationship from base, skip conflict check
+        // - base FKs: check field conflict and add Rel if needed
+        let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
+            // Skip field conflict check for virtual snapshot FKs
+            base_relationship_name.clone()
+        } else if let Some(field_names) = table_column_names.get(from_table) {
+            // For base FKs: check field conflict and add Rel suffix if needed
+            if field_names.contains(&base_relationship_name) {
+                format!("{}Rel", base_relationship_name)
+            } else {
+                base_relationship_name.clone()
+            }
+        } else {
+            base_relationship_name.clone()
+        };
+
+        // Check for duplicate relationship names and add numeric suffix if needed (same as Relationship objects)
+        let used_names = used_relationship_names_map
+            .entry(from_table.clone())
+            .or_insert_with(HashSet::new);
+
+        if used_names.contains(&final_relationship_name) {
+            let mut counter = 2;
+            let original_name = final_relationship_name.clone();
+            while used_names.contains(&final_relationship_name) {
+                final_relationship_name = format!("{}{}", original_name, counter);
+                counter += 1;
+            }
+        }
+
+        used_names.insert(final_relationship_name.clone());
+
         // Store forward relationship: from_table -> (relationship_name, target_type_name)
-        table_relationships
+        relationship_map
             .entry(from_table.clone())
             .or_insert_with(Vec::new)
-            .push((base_relationship_name, to_type_name.clone()));
+            .push((final_relationship_name, to_type_name.clone()));
 
         // Reverse relationship: to_table -> from_table (ONE per table pair, not per FK)
         let pair_key = (from_table.clone(), to_table.clone());
         if !reverse_rels_created.contains(&pair_key) {
-            let simple_rel_name = to_camel_case(from_table);
-            table_relationships
+            let mut simple_rel_name = to_camel_case(from_table);
+
+            // Check if reverse relationship name conflicts with existing fields
+            if let Some(field_names) = table_column_names.get(to_table) {
+                if field_names.contains(&simple_rel_name) {
+                    simple_rel_name = format!("{}Rel", simple_rel_name);
+                }
+            }
+
+            // Check for duplicate reverse relationship names
+            let used_reverse_names = used_relationship_names_map
+                .entry(to_table.clone())
+                .or_insert_with(HashSet::new);
+
+            if used_reverse_names.contains(&simple_rel_name) {
+                let mut counter = 2;
+                let original_name = simple_rel_name.clone();
+                while used_reverse_names.contains(&simple_rel_name) {
+                    simple_rel_name = format!("{}{}", original_name, counter);
+                    counter += 1;
+                }
+            }
+
+            used_reverse_names.insert(simple_rel_name.clone());
+
+            relationship_map
                 .entry(to_table.clone())
                 .or_insert_with(Vec::new)
                 .push((simple_rel_name, from_type_name.clone()));
@@ -993,10 +1087,10 @@ pub async fn generate_complete_metadata(
     }
 
     tracing::info!("Built relationship mappings for {} tables from {} foreign keys",
-        table_relationships.len(), foreign_keys.len());
+        relationship_map.len(), foreign_keys.len());
 
     // Log sample tables with relationships
-    for (table, rels) in table_relationships.iter().take(3) {
+    for (table, rels) in relationship_map.iter().take(3) {
         tracing::info!("  Sample: Table '{}' has {} relationships", table, rels.len());
     }
 
@@ -1553,103 +1647,6 @@ pub async fn generate_complete_metadata(
 
     tracing::info!("Processed type names for relationship filtering: {} types", processed_type_names.len());
 
-    // Build a map of relationships for each table from foreign keys
-    // This allows us to populate comparableRelationships in BooleanExpressionType
-    let mut table_relationships: HashMap<String, Vec<(String, String)>> = HashMap::new();
-
-    let table_names_set: HashSet<String> = tables_to_process
-        .iter()
-        .map(|(name, _)| name.as_str().to_string())
-        .collect();
-
-    // Track reverse relationships to avoid duplicates (one per table pair)
-    let mut reverse_rels_tracked: HashSet<(String, String)> = HashSet::new();
-    
-    // Track used relationship names per source table to prevent duplicates
-    let mut used_relationship_names: HashMap<String, HashSet<String>> = HashMap::new();
-
-    for fk in &foreign_keys {
-        // Only process relationships for tables we're including
-        if !table_names_set.contains(&fk.from_table) || !table_names_set.contains(&fk.to_table) {
-            continue;
-        }
-
-        let from_type_name = to_pascal_case(&fk.from_table);
-        let to_type_name = to_pascal_case(&fk.to_table);
-
-        // FORWARD RELATIONSHIP: from_table -> to_table
-        let base_relationship_name = if fk.from_column.ends_with("_id") {
-            to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
-        } else if fk.from_column.ends_with("_by") {
-            format!("{}User", to_camel_case(&fk.from_column))
-        } else {
-            to_camel_case(&fk.from_column)
-        };
-
-        // Check for field name conflicts and add "Rel" suffix if needed
-        let mut relationship_name = {
-            let from_table_info = tables_to_process.iter()
-                .find(|(name, _)| name.as_str() == &fk.from_table)
-                .map(|(_, info)| info);
-
-            if let Some(table_info) = from_table_info {
-                let field_names: Vec<String> = table_info.columns.keys()
-                    .map(|k| to_camel_case(k.as_str()))
-                    .collect();
-
-                if field_names.contains(&base_relationship_name) {
-                    format!("{}Rel", base_relationship_name)
-                } else {
-                    base_relationship_name.clone()
-                }
-            } else {
-                base_relationship_name.clone()
-            }
-        };
-        
-        // Check for duplicate relationship names and add numeric suffix if needed
-        let used_names = used_relationship_names
-            .entry(fk.from_table.clone())
-            .or_insert_with(HashSet::new);
-        
-        if used_names.contains(&relationship_name) {
-            // Relationship name already exists, add numeric suffix
-            let mut counter = 2;
-            let original_name = relationship_name.clone();
-            while used_names.contains(&relationship_name) {
-                relationship_name = format!("{}{}", original_name, counter);
-                counter += 1;
-            }
-            tracing::warn!(
-                "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
-                fk.from_table, original_name, relationship_name
-            );
-        }
-        
-        used_names.insert(relationship_name.clone());
-
-        table_relationships
-            .entry(fk.from_table.clone())
-            .or_insert_with(Vec::new)
-            .push((relationship_name, to_type_name.clone()));
-
-        // REVERSE RELATIONSHIP: to_table -> from_table (one per table pair)
-        let pair_key = (fk.from_table.clone(), fk.to_table.clone());
-        if !reverse_rels_tracked.contains(&pair_key) {
-            let simple_rel_name = to_camel_case(&fk.from_table);
-
-            table_relationships
-                .entry(fk.to_table.clone())
-                .or_insert_with(Vec::new)
-                .push((simple_rel_name, from_type_name));
-
-            reverse_rels_tracked.insert(pair_key);
-        }
-    }
-
-    tracing::info!("Built relationship map for {} tables from {} foreign keys",
-        table_relationships.len(), foreign_keys.len());
-
     // ObjectTypes, Models, Permissions
     for (table_name, table_info) in tables_to_process.iter() {
         let table_name_str = table_name.as_str();
@@ -1843,12 +1840,11 @@ pub async fn generate_complete_metadata(
             })
         }).collect();
 
-        // Build comparableRelationships from the pre-built relationship map
-        // Relationship names are now synced with conflict resolution logic applied in map building
-        let comparable_relationships: Vec<serde_json::Value> = table_relationships
+        // Build comparableRelationships from the unified relationship map
+        // This map has the ACTUAL relationship names (with Snapshot/Base/Rel suffixes)
+        let comparable_relationships: Vec<serde_json::Value> = relationship_map
             .get(table_name_str)
             .map(|rels| {
-                tracing::info!("✅ Found {} relationships for table {}", rels.len(), table_name_str);
                 rels.iter()
                     .map(|(rel_name, target_type)| {
                         json!({
@@ -1858,10 +1854,7 @@ pub async fn generate_complete_metadata(
                     })
                     .collect()
             })
-            .unwrap_or_else(|| {
-                tracing::warn!("⚠️  No relationships found in map for table: {}", table_name_str);
-                Vec::new()
-            });
+            .unwrap_or_else(Vec::new);
 
         objects.push(json!({
             "kind": "BooleanExpressionType",
@@ -2527,13 +2520,24 @@ pub async fn generate_complete_metadata(
 
     // Track which (from_table, to_table) pairs we've already created reverse relationships for
     let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
-    
+
     // Track used relationship names per source table to prevent duplicates
     let mut used_relationship_names_objects: HashMap<String, HashSet<String>> = HashMap::new();
+
+    // Track actual generated relationship names (after all transformations) for BooleanExpressionType
+    let mut actual_relationship_names: HashMap<String, Vec<(String, String)>> = HashMap::new();
 
     for fk in &foreign_keys {
         // Only generate relationships for tables we're processing
         if !table_names.contains(&fk.from_table) || !table_names.contains(&fk.to_table) {
+            if fk.from_table.contains("Snapshot") && fk.constraint_name.contains("snapshot_to_base") {
+                tracing::warn!(
+                    "⚠️  SKIPPED Snapshot→Base FK: {} → {} (from_in_set: {}, to_in_set: {})",
+                    fk.from_table, fk.to_table,
+                    table_names.contains(&fk.from_table),
+                    table_names.contains(&fk.to_table)
+                );
+            }
             continue;
         }
 
@@ -2548,7 +2552,7 @@ pub async fn generate_complete_metadata(
 
         // Create a meaningful relationship name based on the foreign key column
         // e.g., created_by -> createdByUser, custodian_id -> custodian
-        let base_relationship_name = if fk.from_column.ends_with("_id") {
+        let mut base_relationship_name = if fk.from_column.ends_with("_id") {
             // Remove _id suffix: custodian_id -> custodian
             to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
         } else if fk.from_column.ends_with("_by") {
@@ -2558,9 +2562,20 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
+        // For snapshot virtual relationships: add suffix to distinguish
+        // Only Snapshot→Snapshot needs suffix (forward on snapshot tables)
+        if fk.constraint_name.contains("snapshot_to_snapshot") {
+            // Snapshot → Snapshot: add "Snapshot" suffix
+            base_relationship_name = format!("{}Snapshot", base_relationship_name);
+        }
+        // base_to_snapshot: keep original name (array relationship from base, no suffix)
+
         // Check if this relationship name conflicts with existing fields
-        // If it does, add "Rel" suffix to avoid conflict
-        let mut relationship_name = {
+        // Skip for snapshot FKs (snapshot_to_snapshot already has suffix, base_to_snapshot is array)
+        let mut relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
+            // Snapshot FKs: skip field conflict check
+            base_relationship_name.clone()
+        } else {
             let from_table_info = tables_to_process.iter()
                 .find(|(name, _)| name.as_str() == &fk.from_table)
                 .map(|(_, info)| info);
@@ -2598,8 +2613,14 @@ pub async fn generate_complete_metadata(
                 fk.from_table, original_name, relationship_name
             );
         }
-        
+
         used_names.insert(relationship_name.clone());
+
+        // Track actual relationship name after all transformations for BooleanExpressionType
+        actual_relationship_names
+            .entry(fk.from_table.clone())
+            .or_insert_with(Vec::new)
+            .push((relationship_name.clone(), to_type_name.clone()));
 
         // Forward Relationship (many-to-one or one-to-one): from_table -> to_table
         objects.push(json!({
@@ -2635,6 +2656,13 @@ pub async fn generate_complete_metadata(
             }
         }));
         relationship_count += 1;
+
+        if fk.constraint_name.contains("snapshot_to_base") {
+            tracing::info!(
+                "   📝 Generated Snapshot→Base Relationship: {} (sourceType: {}) → {} (target: {})",
+                relationship_name, from_type_name, relationship_name, to_type_name
+            );
+        }
 
         // Reverse Relationship: to_table -> from_table (ONE per table pair)
         let pair_key = (fk.from_table.clone(), fk.to_table.clone());

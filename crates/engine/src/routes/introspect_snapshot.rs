@@ -7,6 +7,8 @@
 ///   1. Snapshot → Snapshot of target (DLC_CaNhan_Snapshot → DM_TinhThanh_Snapshot)
 ///   2. Snapshot → Original target (DLC_CaNhan_Snapshot → DM_TinhThanh)
 ///
+/// Base tables do NOT get reverse relationships to snapshot tables (Base → Snapshot excluded)
+///
 /// These are "virtual" relationships declared in Hasura metadata without physical FK constraints.
 
 use std::collections::{HashMap, HashSet};
@@ -53,25 +55,26 @@ pub fn augment_with_snapshot_relationships(
             });
             snapshot_rels_added += 1;
 
-            tracing::debug!(
-                "   ✓ Added virtual FK: {} ({}) → {} ({})",
+            tracing::info!(
+                "   ✓ Snapshot→Snapshot: {} ({}) → {} ({})",
                 snapshot_from, base_fk.from_column, snapshot_to, base_fk.to_column
             );
         }
 
-        // 2. Virtual FK: Snapshot → Original target (always)
+        // 2. Virtual FK: Base → Snapshot (reverse relationship, array)
+        // This is a virtual reverse relationship from base table to its snapshot
         result.push(ForeignKeyRelationship {
-            from_table: snapshot_from.clone(),
-            from_column: base_fk.from_column.clone(),
-            to_table: base_fk.to_table.clone(),
-            to_column: base_fk.to_column.clone(),
-            constraint_name: format!("{}_snapshot_to_base", base_fk.constraint_name),
+            from_table: base_fk.to_table.clone(),
+            from_column: base_fk.to_column.clone(),
+            to_table: snapshot_from.clone(),
+            to_column: base_fk.from_column.clone(),
+            constraint_name: format!("{}_base_to_snapshot", base_fk.constraint_name),
         });
         snapshot_rels_added += 1;
 
-        tracing::debug!(
-            "   ✓ Added virtual FK: {} ({}) → {} ({})",
-            snapshot_from, base_fk.from_column, base_fk.to_table, base_fk.to_column
+        tracing::info!(
+            "   ✓ Base→Snapshot: {} ({}) → {} ({})",
+            base_fk.to_table, base_fk.to_column, snapshot_from, base_fk.from_column
         );
     }
 
