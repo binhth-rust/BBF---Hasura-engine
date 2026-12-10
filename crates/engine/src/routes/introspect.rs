@@ -1002,28 +1002,33 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: append suffix based on constraint type
-        // Snapshot→Snapshot: {fieldName}RelSnapshot
-        // Snapshot→Base: no suffix (use base relationship name)
-        // Base→Snapshot: {fieldName}RelBase
+        // For snapshot virtual relationships: naming based on direction
+        // Snapshot→Snapshot (outgoing): no suffix, same as base FK
+        // Snapshot→Base (outgoing): {field}Base
+        // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            base_relationship_name = format!("{}RelSnapshot", base_relationship_name);
+            // Keep base_relationship_name as-is for Snapshot→Snapshot
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            // Keep base_relationship_name as-is for Snapshot→Base
+            base_relationship_name = format!("{}Base", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            base_relationship_name = format!("{}RelBase", base_relationship_name);
+            // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
+            // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
+            // fk.to_column = field in snapshot table
+            let snapshot_table_name = to_pascal_case(&fk.to_table.trim_end_matches("_Snapshot"));
+            let field_name = to_pascal_case(&fk.to_column);
+            base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
 
         // Check field conflict based on relationship type:
-        // - snapshot_to_snapshot: has RelSnapshot suffix, skip conflict check
-        // - snapshot_to_base: same as normal base FKs, check conflict
-        // - base_to_snapshot: has RelBase suffix, skip conflict check
+        // - snapshot_to_snapshot: no suffix, check conflict like base FKs
+        // - snapshot_to_base: has Base suffix, skip conflict check
+        // - base_to_snapshot: has table+field name, skip conflict check
         // - base FKs: check field conflict and add Rel if needed
-        let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
-            // Skip field conflict check for snapshot_to_snapshot and base_to_snapshot (have suffixes)
+        let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_base") || fk.constraint_name.contains("base_to_snapshot") {
+            // Skip field conflict check (have suffixes)
             base_relationship_name.clone()
         } else if let Some(field_names) = table_column_names.get(from_table) {
-            // For base FKs and snapshot_to_base: check field conflict and add Rel suffix if needed
+            // For base FKs and snapshot_to_snapshot: check field conflict and add Rel suffix if needed
             if field_names.contains(&base_relationship_name) {
                 format!("{}Rel", base_relationship_name)
             } else {
@@ -2567,21 +2572,26 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: append suffix based on constraint type
-        // Snapshot→Snapshot: {fieldName}RelSnapshot
-        // Snapshot→Base: no suffix (use base relationship name)
-        // Base→Snapshot: {fieldName}RelBase
+        // For snapshot virtual relationships: naming based on direction
+        // Snapshot→Snapshot (outgoing): no suffix, same as base FK
+        // Snapshot→Base (outgoing): {field}Base
+        // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            base_relationship_name = format!("{}RelSnapshot", base_relationship_name);
+            // Keep base_relationship_name as-is for Snapshot→Snapshot
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            // Keep base_relationship_name as-is for Snapshot→Base
+            base_relationship_name = format!("{}Base", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            base_relationship_name = format!("{}RelBase", base_relationship_name);
+            // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
+            // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
+            // fk.to_column = field in snapshot table
+            let snapshot_table_name = to_pascal_case(&fk.to_table.trim_end_matches("_Snapshot"));
+            let field_name = to_pascal_case(&fk.to_column);
+            base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
 
         // Check if this relationship name conflicts with existing fields
-        // Skip for snapshot_to_snapshot and base_to_snapshot (have suffixes)
-        let mut relationship_name = if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("base_to_snapshot") {
+        // Skip for snapshot_to_base and base_to_snapshot (have suffixes)
+        let mut relationship_name = if fk.constraint_name.contains("snapshot_to_base") || fk.constraint_name.contains("base_to_snapshot") {
             // Skip field conflict check
             base_relationship_name.clone()
         } else {
