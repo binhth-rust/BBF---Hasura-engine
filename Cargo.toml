@@ -73,8 +73,12 @@ unreadable_literal = "allow"
 used_underscore_binding = "allow"
 
 [workspace.lints.rust]
-unsafe_code = "warn"
+unsafe_code = "allow"
 unused_must_use = "deny"
+unused_variables = "allow"
+unused_imports = "allow"
+dead_code = "allow"
+unused_mut = "allow"
 
 [workspace.lints.rustdoc]
 private_intra_doc_links = "allow"

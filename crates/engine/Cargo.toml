@@ -65,6 +65,7 @@ graphql-ir = { path = "../graphql/ir" }
 criterion = { workspace = true }
 goldenfile = { workspace = true }
 pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
 tokio-test = { workspace = true }
 
 [package.metadata.cargo-machete]

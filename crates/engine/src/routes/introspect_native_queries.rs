@@ -72,7 +72,7 @@ pub async fn handle_introspect_native_queries(
         .connection_uri
         .or_else(|| std::env::var("POSTGRES_DATABASE_URL").ok())
         .unwrap_or_else(|| {
-            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string()
+            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string()
         });
 
     // 1. Detect database type from connection string

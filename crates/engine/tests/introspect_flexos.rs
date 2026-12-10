@@ -9,13 +9,16 @@ mod integration_tests {
     #[ignore] // Run with: cargo test --test introspect_flexos -- --ignored
     async fn test_introspect_flexos() -> anyhow::Result<()> {
         // Setup
-        let connection_uri = "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos";
+        let connection_uri = std::env::var("POSTGRES_DATABASE_URL")
+            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
         let output_dir = "./static/flexos_test";
 
-        std::env::set_var("CONNECTION_URI", connection_uri);
+        unsafe {
+            std::env::set_var("CONNECTION_URI", &connection_uri);
+        }
 
         println!("\n=== Testing Introspection: flexos database ===\n");
-        println!("Connection: postgresql://flexos_admin:***@10.3.16.37:5432/flexos");
+        println!("Connection: {}", connection_uri);
         println!("Output: {}\n", output_dir);
 
         // Create output directory

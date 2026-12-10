@@ -89,7 +89,7 @@ pub async fn build_state_with_direct_ndc(
     let connector_pool = if enable_direct_mode {
         // Read env vars for database configuration
         let database_url = std::env::var("POSTGRES_DATABASE_URL")
-            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string());
+            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
 
         let config_dir = std::env::var("POSTGRES_METADATA_PATH")
             .unwrap_or_else(|_| "./static/postgres".to_string());

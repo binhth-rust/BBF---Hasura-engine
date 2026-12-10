@@ -23,10 +23,21 @@ impl PostgresConnector {
     ) -> Result<Self, ConnectorError> {
         tracing::info!("Initializing PostgresConnector with URL: {}", Self::mask_password(database_url));
 
+        // Read pool config from env vars with defaults
+        let max_connections = std::env::var("DB_POOL_MAX_CONNECTIONS")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(50);
+
+        let min_connections = std::env::var("DB_POOL_MIN_CONNECTIONS")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(5);
+
         // 1. Create connection pool with optimized settings
         let pool = PgPoolOptions::new()
-            .max_connections(50)  // Production default
-            .min_connections(5)   // Keep warm connections
+            .max_connections(max_connections)
+            .min_connections(min_connections)
             .acquire_timeout(std::time::Duration::from_secs(30))
             .idle_timeout(std::time::Duration::from_secs(600))
             .max_lifetime(std::time::Duration::from_secs(1800))
@@ -35,8 +46,8 @@ impl PostgresConnector {
             .map_err(|e| ConnectorError::ConnectionError(format!("Failed to connect to PostgreSQL: {}", e)))?;
 
         tracing::info!(
-            max_connections = 50,
-            min_connections = 5,
+            max_connections = max_connections,
+            min_connections = min_connections,
             "PostgreSQL pool created with prepared statements enabled"
         );
 

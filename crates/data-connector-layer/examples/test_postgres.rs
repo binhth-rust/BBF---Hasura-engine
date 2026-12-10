@@ -24,7 +24,7 @@ async fn main() -> Result<()> {
 
     // Load configuration from environment
     let database_url = std::env::var("POSTGRES_DATABASE_URL")
-        .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string());
+        .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
 
     let config_dir = std::env::var("POSTGRES_METADATA_PATH")
         .unwrap_or_else(|_| "./static/postgres".to_string());

@@ -17,13 +17,14 @@ async fn main() -> anyhow::Result<()> {
     // Step 1: Introspect database
     println!("📍 Step 1: Introspecting flexos database...\n");
 
-    let connection_uri = "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos";
+    let connection_uri = std::env::var("POSTGRES_DATABASE_URL")
+        .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
     let output_dir = "./static/flexos";
 
     // Create output directory
     tokio::fs::create_dir_all(output_dir).await?;
 
-    println!("Connection: postgresql://flexos_admin:***@10.3.16.37:5432/flexos");
+    println!("Connection: {}", connection_uri.replace(|c: char| c.is_ascii_digit() && connection_uri.contains('@'), "*"));
     println!("Output: {}\n", output_dir);
 
     // Set environment variable for connection

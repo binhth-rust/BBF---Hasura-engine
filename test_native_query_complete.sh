@@ -19,7 +19,13 @@ echo "Step 2: Check if engine is running..."
 if ! curl -s http://localhost:8080/health > /dev/null 2>&1; then
     echo "❌ Engine is not running. Starting engine..."
     echo ""
-    CONNECTION_URI="postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos" \
+
+    # Load database URL from .env
+    if [ -f .env ]; then
+        export $(grep -v '^#' .env | xargs)
+    fi
+
+    CONNECTION_URI="${POSTGRES_DATABASE_URL:-postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos}" \
     RUST_LOG=info \
     ./target/release/engine \
       --metadata-path ./static/postgres/metadata.json \
