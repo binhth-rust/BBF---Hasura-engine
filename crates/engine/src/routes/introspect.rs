@@ -1652,7 +1652,7 @@ pub async fn generate_complete_metadata(
     // tables that have corresponding BooleanExpressionTypes
     let processed_type_names: HashSet<String> = tables_to_process
         .iter()
-        .map(|(name, _)| to_pascal_case(name.as_str()))
+        .map(|(name, _)| to_graphql_type_name(name.as_str()))
         .collect();
 
     tracing::info!("Processed type names for relationship filtering: {} types", processed_type_names.len());
@@ -1660,7 +1660,7 @@ pub async fn generate_complete_metadata(
     // ObjectTypes, Models, Permissions
     for (table_name, table_info) in tables_to_process.iter() {
         let table_name_str = table_name.as_str();
-        let type_name = to_pascal_case(table_name_str);
+        let type_name = to_graphql_type_name(table_name_str);
 
         let mut fields = Vec::new();
         for (col_name, col_info) in &table_info.columns {
@@ -2219,7 +2219,7 @@ pub async fn generate_complete_metadata(
 
     for (table_name, table_info) in tables_to_process.iter() {
         let table_name_str = table_name.as_str();
-        let type_name = to_pascal_case(table_name_str);
+        let type_name = to_graphql_type_name(table_name_str);
 
         // Generate wrapper response types for mutations
         // These match NDC mutation response structure: { returning: [...], affectedRows: Int }
@@ -2924,6 +2924,16 @@ fn to_pascal_case(s: &str) -> String {
             }
         })
         .collect()
+}
+
+fn to_graphql_type_name(s: &str) -> String {
+    let pascal = to_pascal_case(s);
+    // Lowercase first character for GraphQL type names
+    let mut chars = pascal.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+    }
 }
 
 fn to_camel_case(s: &str) -> String {
