@@ -1002,13 +1002,15 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: add suffix to distinguish
-        // Snapshot→Snapshot: singular Snapshot suffix (forward relationship on snapshot tables)
-        // Base→Snapshot: plural Snapshots suffix (array relationship from base tables)
+        // For snapshot virtual relationships: add target table name to distinguish
+        // Snapshot→Snapshot: field + target Snapshot table (e.g., userIdUsers_Snapshot)
+        // Base→Snapshot: field + target Snapshot table (e.g., idBanGhiDLCBenPha_Snapshot)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            base_relationship_name = format!("{}Snapshot", base_relationship_name);
+            // to_table is already the Snapshot table (e.g., Users_Snapshot)
+            base_relationship_name = format!("{}{}", base_relationship_name, to_table);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            base_relationship_name = format!("{}Snapshots", base_relationship_name);
+            // to_table is the Snapshot table (e.g., DLCBenPha_Snapshot)
+            base_relationship_name = format!("{}{}", base_relationship_name, to_table);
         }
 
         // Check field conflict based on relationship type:
@@ -2563,15 +2565,15 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: add suffix to distinguish
-        // Snapshot→Snapshot: singular Snapshot suffix (forward relationship on snapshot tables)
-        // Base→Snapshot: plural Snapshots suffix (array relationship from base tables)
+        // For snapshot virtual relationships: add target table name to distinguish
+        // Snapshot→Snapshot: field + target Snapshot table (e.g., userIdUsers_Snapshot)
+        // Base→Snapshot: field + target Snapshot table (e.g., idBanGhiDLCBenPha_Snapshot)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            // Snapshot → Snapshot: add "Snapshot" suffix
-            base_relationship_name = format!("{}Snapshot", base_relationship_name);
+            // to_table is already the Snapshot table (e.g., Users_Snapshot)
+            base_relationship_name = format!("{}{}", base_relationship_name, to_table);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            // Base → Snapshot: add "Snapshots" suffix (plural, array type)
-            base_relationship_name = format!("{}Snapshots", base_relationship_name);
+            // to_table is the Snapshot table (e.g., DLCBenPha_Snapshot)
+            base_relationship_name = format!("{}{}", base_relationship_name, to_table);
         }
 
         // Check if this relationship name conflicts with existing fields
