@@ -1002,13 +1002,13 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: use fixed names
-        // Snapshot→Snapshot: "snapshot"
-        // Base→Snapshot: "base"
+        // For snapshot virtual relationships: append Snapshot or Base suffix
+        // Snapshot→Snapshot: {fieldName}Snapshot (e.g., diemLyTrinhDiaChiTinhThanhSnapshot)
+        // Base→Snapshot: {fieldName}Base (e.g., idBanGhiBase)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            base_relationship_name = "snapshot".to_string();
+            base_relationship_name = format!("{}Snapshot", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            base_relationship_name = "base".to_string();
+            base_relationship_name = format!("{}Base", base_relationship_name);
         }
 
         // Check field conflict based on relationship type:
@@ -2563,13 +2563,13 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: use fixed names
-        // Snapshot→Snapshot: "snapshot"
-        // Base→Snapshot: "base"
+        // For snapshot virtual relationships: append Snapshot or Base suffix
+        // Snapshot→Snapshot: {fieldName}Snapshot (e.g., diemLyTrinhDiaChiTinhThanhSnapshot)
+        // Base→Snapshot: {fieldName}Base (e.g., idBanGhiBase)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            base_relationship_name = "snapshot".to_string();
+            base_relationship_name = format!("{}Snapshot", base_relationship_name);
         } else if fk.constraint_name.contains("base_to_snapshot") {
-            base_relationship_name = "base".to_string();
+            base_relationship_name = format!("{}Base", base_relationship_name);
         }
 
         // Check if this relationship name conflicts with existing fields
