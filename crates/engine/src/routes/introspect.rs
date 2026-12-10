@@ -163,16 +163,17 @@ async fn introspect_and_hot_reload(
     let allowed_tables = query_flex_models_tables(&request.connection_uri).await?;
     tracing::info!("✅ Found {} allowed tables from flex_models", allowed_tables.len());
 
-    // 1. Introspect database (with filtered tables)
+    // 1. Introspect database (all tables)
     tracing::info!("Step 1: Introspecting database...");
-    let (config_path, introspected_config, tables_count) = introspect_database_with_filter(&request, &allowed_tables).await?;
+    let (config_path, introspected_config, tables_count) = introspect_database_internal(&request).await?;
+    tracing::info!("Step 1.5: Will filter {} introspected tables to {} flex_models tables during metadata generation", tables_count, allowed_tables.len());
 
     // 2. Generate metadata JSON trong memory (không ghi file)
     tracing::info!("Step 2: Generating metadata JSON in memory...");
     let mut metadata_json = generate_complete_metadata(
         &introspected_config,
         &request.output_dir.as_ref().unwrap_or(&"./static/postgres".to_string()),
-        &request.include_tables,
+        &allowed_tables,  // Pass flex_models filter here
         &request.connection_uri,
     )
     .await?;
@@ -849,6 +850,58 @@ pub async fn generate_complete_metadata(
 
     let all_tables = &full_config.metadata.tables.0;
 
+    // Filter tables by include_tables if provided (flex_models filter)
+    use std::collections::BTreeMap;
+    let filtered_tables_owned: BTreeMap<_, _> = if !include_tables.is_empty() {
+        let allowed_set: HashSet<String> = include_tables.iter().cloned().collect();
+
+        // Debug: write full analysis to file
+        if let Ok(mut f) = std::fs::File::create("/tmp/table_names_debug.txt") {
+            use std::io::Write;
+            let _ = writeln!(f, "=== COUNTS ===");
+            let _ = writeln!(f, "Allowed from flex_models: {}", include_tables.len());
+            let _ = writeln!(f, "Introspected from NDC: {}", all_tables.len());
+
+            let _ = writeln!(f, "\n=== SAMPLE ALLOWED (first 10) ===");
+            for (i, name) in include_tables.iter().take(10).enumerate() {
+                let _ = writeln!(f, "[{}] '{}'", i, name);
+            }
+
+            let _ = writeln!(f, "\n=== SAMPLE INTROSPECTED (first 10) ===");
+            for (i, (table_name, _)) in all_tables.iter().take(10).enumerate() {
+                let _ = writeln!(f, "[{}] '{}'", i, table_name.as_str());
+            }
+
+            // Find tables in allowed but NOT in introspected
+            let introspected_set: HashSet<String> = all_tables.keys()
+                .map(|k| k.as_str().to_string())
+                .collect();
+            let missing_in_introspected: Vec<_> = include_tables.iter()
+                .filter(|name| !introspected_set.contains(*name))
+                .take(20)
+                .collect();
+
+            let _ = writeln!(f, "\n=== MISSING IN INTROSPECTED (up to 20) ===");
+            let _ = writeln!(f, "Count: {}", missing_in_introspected.len());
+            for (i, name) in missing_in_introspected.iter().enumerate() {
+                let _ = writeln!(f, "[{}] '{}'", i, name);
+            }
+        }
+
+        all_tables.iter()
+            .filter(|(table_name, _)| {
+                let full_name = table_name.as_str().to_string();
+                allowed_set.contains(&full_name)
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    } else {
+        all_tables.clone()
+    };
+    let filtered_tables = &filtered_tables_owned;
+
+    tracing::info!("📊 Filtered to {} tables (from {} introspected)", filtered_tables.len(), all_tables.len());
+
     // Query BOTH physical FKs AND virtual relationships from metadata
     tracing::info!("🔍 Querying relationships from database and metadata...");
     let mut base_foreign_keys = query_foreign_keys(connection_uri).await?;
@@ -867,7 +920,8 @@ pub async fn generate_complete_metadata(
 
     // 🆕 AUGMENT WITH SNAPSHOT RELATIONSHIPS
     // Collect all table names (schema_table format) from introspected config
-    let all_table_names: Vec<String> = all_tables.keys().map(|k| k.as_str().to_string()).collect();
+    // Collect all table names (after filtering)
+    let all_table_names: Vec<String> = filtered_tables.keys().map(|k| k.as_str().to_string()).collect();
 
     tracing::info!("📸 Checking for snapshot tables...");
     let snapshot_count = all_table_names.iter().filter(|t| t.ends_with("_Snapshot")).count();
@@ -887,7 +941,7 @@ pub async fn generate_complete_metadata(
     let mut table_relationships: HashMap<String, Vec<(String, String)>> = HashMap::new();
 
     // Build a map to check uniqueness constraints for determining one-to-one vs one-to-many
-    let all_tables_map = &full_config.metadata.tables.0;
+    let all_tables_map = &filtered_tables;
     let mut unique_columns_map: HashMap<String, HashSet<String>> = HashMap::new();
     for (table_name, table_info) in all_tables_map.iter() {
         let table_name_str = table_name.as_str().to_string();
@@ -946,36 +1000,12 @@ pub async fn generate_complete_metadata(
         tracing::info!("  Sample: Table '{}' has {} relationships", table, rels.len());
     }
 
-    // Process ALL tables by default, or only specified tables if include_tables is provided
-    let tables_to_process: Vec<_> = if !include_tables.is_empty() {
-        // Strip schema prefix from include_tables for matching
-        // e.g., "flexcore.flex_users" -> "flex_users"
-        let normalized_include_tables: Vec<String> = include_tables
-            .iter()
-            .map(|t| {
-                if let Some(dot_pos) = t.rfind('.') {
-                    t[(dot_pos + 1)..].to_string()
-                } else {
-                    t.clone()
-                }
-            })
-            .collect();
-
-        tracing::info!("Normalized include tables (stripped schema): {:?}", normalized_include_tables);
-
-        all_tables
-            .iter()
-            .filter(|(name, _)| normalized_include_tables.contains(&name.as_str().to_string()))
-            .collect()
-    } else {
-        // ✅ Take ALL tables - no limit
-        all_tables.iter().collect()
-    };
+    // Use filtered tables directly (already filtered above by flex_models)
+    let tables_to_process: Vec<_> = filtered_tables.iter().collect();
 
     tracing::info!(
-        "Generating COMPLETE production-ready metadata for {} tables (out of {} total)",
-        tables_to_process.len(),
-        all_tables.len()
+        "Generating COMPLETE production-ready metadata for {} tables",
+        tables_to_process.len()
     );
 
     let mut used_scalar_types = HashSet::new();
@@ -2966,25 +2996,6 @@ async fn query_flex_models_tables(connection_uri: &str) -> anyhow::Result<Vec<St
     }
 
     Ok(result)
-}
-
-/// Wrapper function that filters introspection to allowed tables
-async fn introspect_database_with_filter(
-    request: &IntrospectRequest,
-    allowed_tables: &[String],
-) -> anyhow::Result<(String, ndc_postgres_configuration::ParsedConfiguration, usize)> {
-    // Create filtered request with include_tables set to allowed tables
-    let filtered_request = IntrospectRequest {
-        connection_uri: request.connection_uri.clone(),
-        output_dir: request.output_dir.clone(),
-        excluded_schemas: request.excluded_schemas.clone(),
-        unqualified_schemas: request.unqualified_schemas.clone(),
-        generate_metadata: request.generate_metadata,
-        include_tables: allowed_tables.to_vec(),
-        mutations_version: request.mutations_version.clone(),
-    };
-
-    introspect_database_internal(&filtered_request).await
 }
 
 /// Read native queries section from configuration.json (for preservation during introspection)
