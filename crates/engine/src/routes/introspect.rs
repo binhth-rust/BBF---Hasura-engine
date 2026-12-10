@@ -1003,12 +1003,13 @@ pub async fn generate_complete_metadata(
         };
 
         // For snapshot virtual relationships: add suffix to distinguish
-        // Only Snapshot→Snapshot needs suffix (forward relationship on snapshot tables)
-        // Base→Snapshot doesn't need suffix (reverse array relationship, different name pattern)
+        // Snapshot→Snapshot: singular Snapshot suffix (forward relationship on snapshot tables)
+        // Base→Snapshot: plural Snapshots suffix (array relationship from base tables)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             base_relationship_name = format!("{}Snapshot", base_relationship_name);
+        } else if fk.constraint_name.contains("base_to_snapshot") {
+            base_relationship_name = format!("{}Snapshots", base_relationship_name);
         }
-        // base_to_snapshot: keep original name (no suffix needed)
 
         // Check field conflict based on relationship type:
         // - snapshot_to_snapshot: already has Snapshot suffix, skip conflict check
@@ -2563,12 +2564,15 @@ pub async fn generate_complete_metadata(
         };
 
         // For snapshot virtual relationships: add suffix to distinguish
-        // Only Snapshot→Snapshot needs suffix (forward on snapshot tables)
+        // Snapshot→Snapshot: singular Snapshot suffix (forward relationship on snapshot tables)
+        // Base→Snapshot: plural Snapshots suffix (array relationship from base tables)
         if fk.constraint_name.contains("snapshot_to_snapshot") {
             // Snapshot → Snapshot: add "Snapshot" suffix
             base_relationship_name = format!("{}Snapshot", base_relationship_name);
+        } else if fk.constraint_name.contains("base_to_snapshot") {
+            // Base → Snapshot: add "Snapshots" suffix (plural, array type)
+            base_relationship_name = format!("{}Snapshots", base_relationship_name);
         }
-        // base_to_snapshot: keep original name (array relationship from base, no suffix)
 
         // Check if this relationship name conflicts with existing fields
         // Skip for snapshot FKs (snapshot_to_snapshot already has suffix, base_to_snapshot is array)
