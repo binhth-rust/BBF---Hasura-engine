@@ -158,9 +158,14 @@ async fn introspect_and_hot_reload(
         }
     }
 
-    // 1. Introspect database
+    // 0.75. Query flex_models to get allowed tables
+    tracing::info!("Step 0.75: Querying flex_models for allowed tables...");
+    let allowed_tables = query_flex_models_tables(&request.connection_uri).await?;
+    tracing::info!("✅ Found {} allowed tables from flex_models", allowed_tables.len());
+
+    // 1. Introspect database (with filtered tables)
     tracing::info!("Step 1: Introspecting database...");
-    let (config_path, introspected_config, tables_count) = introspect_database_internal(&request).await?;
+    let (config_path, introspected_config, tables_count) = introspect_database_with_filter(&request, &allowed_tables).await?;
 
     // 2. Generate metadata JSON trong memory (không ghi file)
     tracing::info!("Step 2: Generating metadata JSON in memory...");
@@ -2930,6 +2935,56 @@ fn get_column_scalar_type(
         }
     }
     "Varchar".to_string()
+}
+
+/// Query flex_models table to get list of allowed tables (base + snapshot variants)
+async fn query_flex_models_tables(connection_uri: &str) -> anyhow::Result<Vec<String>> {
+    use sqlx::postgres::PgPoolOptions;
+
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(connection_uri)
+        .await?;
+
+    let query = r#"
+        SELECT DISTINCT
+            COALESCE(m."schemaName", 'public') || '_' || m."tableName" as full_table_name
+        FROM flexcore.flex_models m
+        WHERE m."tableName" IS NOT NULL
+        ORDER BY full_table_name
+    "#;
+
+    let rows = sqlx::query_scalar::<_, String>(query)
+        .fetch_all(&pool)
+        .await?;
+
+    // Add both base and _Snapshot variants
+    let mut result = Vec::new();
+    for base_table in rows {
+        result.push(base_table.clone());
+        result.push(format!("{}_Snapshot", base_table));
+    }
+
+    Ok(result)
+}
+
+/// Wrapper function that filters introspection to allowed tables
+async fn introspect_database_with_filter(
+    request: &IntrospectRequest,
+    allowed_tables: &[String],
+) -> anyhow::Result<(String, ndc_postgres_configuration::ParsedConfiguration, usize)> {
+    // Create filtered request with include_tables set to allowed tables
+    let filtered_request = IntrospectRequest {
+        connection_uri: request.connection_uri.clone(),
+        output_dir: request.output_dir.clone(),
+        excluded_schemas: request.excluded_schemas.clone(),
+        unqualified_schemas: request.unqualified_schemas.clone(),
+        generate_metadata: request.generate_metadata,
+        include_tables: allowed_tables.to_vec(),
+        mutations_version: request.mutations_version.clone(),
+    };
+
+    introspect_database_internal(&filtered_request).await
 }
 
 /// Read native queries section from configuration.json (for preservation during introspection)
