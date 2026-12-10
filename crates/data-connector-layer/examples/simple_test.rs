@@ -12,8 +12,7 @@ async fn main() -> Result<()> {
     println!("NDC Direct Integration - PostgreSQL Health Check");
     println!("================================================================================\n");
 
-    let database_url = std::env::var("POSTGRES_DATABASE_URL")
-        .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
+    let database_url = "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos";
     println!("📋 Database: {}\n", mask_password(database_url));
 
     println!("🔌 Creating connector with minimal configuration...");

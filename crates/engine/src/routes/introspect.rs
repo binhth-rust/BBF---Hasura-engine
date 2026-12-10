@@ -121,7 +121,7 @@ async fn introspect_and_hot_reload(
         use std::path::PathBuf;
         
         let connection_uri = std::env::var("POSTGRES_DATABASE_URL").unwrap_or_else(|_| {
-            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string()
+            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string()
         });
 
         // Detect database type and scan for SQL files
@@ -597,7 +597,7 @@ async fn introspect_and_hot_reload(
 
         // Read env vars for database configuration (same as in build_state_with_direct_ndc)
         let database_url = std::env::var("POSTGRES_DATABASE_URL")
-            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos".to_string());
+            .unwrap_or_else(|_| "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string());
 
         let config_dir = std::env::var("POSTGRES_METADATA_PATH")
             .unwrap_or_else(|_| "./static/postgres".to_string());
@@ -723,12 +723,12 @@ async fn introspect_database_internal(
 
 // Struct to hold foreign key relationship info
 #[derive(Debug, Clone)]
-pub struct ForeignKeyRelationship {
-    pub from_table: String,
-    pub from_column: String,
-    pub to_table: String,
-    pub to_column: String,
-    pub constraint_name: String,
+struct ForeignKeyRelationship {
+    from_table: String,
+    from_column: String,
+    to_table: String,
+    to_column: String,
+    constraint_name: String,
 }
 
 // Query foreign keys from database
@@ -778,54 +778,6 @@ async fn query_foreign_keys(connection_uri: &str) -> anyhow::Result<Vec<ForeignK
     Ok(relationships)
 }
 
-// Query virtual relationships from flex_model_fields metadata table
-// This is needed when database has NO physical FK constraints
-async fn query_virtual_relationships_from_metadata(connection_uri: &str) -> anyhow::Result<Vec<ForeignKeyRelationship>> {
-    use sqlx::postgres::PgPoolOptions;
-    use sqlx::Row;
-
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect(connection_uri)
-        .await?;
-
-    let query = r#"
-        SELECT
-            fm."tableSchema" || '_' || fm."tableName" as from_table,
-            fmf."columnName" as from_column,
-            fmt."tableSchema" || '_' || fmt."tableName" AS to_table,
-            fmf."referenceKeyName" AS to_column,
-            'virtual_' || fm."modelName" || '_' || fmf."fieldName" as constraint_name
-        FROM flexcore.flex_model_fields fmf
-        JOIN flexcore.flex_models fm ON fmf."modelId" = fm.id
-        LEFT JOIN flexcore.flex_models fmt ON fmt."modelName" = fmf."referenceModelName"
-        WHERE fmf."referenceModelName" IS NOT NULL
-          AND fmf."isForeignKey" = true
-          AND fm."tableSchema" IS NOT NULL
-          AND fm."tableName" IS NOT NULL
-          AND fmt."tableSchema" IS NOT NULL
-          AND fmt."tableName" IS NOT NULL
-    "#;
-
-    let rows = sqlx::query(query).fetch_all(&pool).await?;
-
-    let mut relationships = Vec::new();
-    for row in rows {
-        relationships.push(ForeignKeyRelationship {
-            from_table: row.get("from_table"),
-            from_column: row.get("from_column"),
-            to_table: row.get("to_table"),
-            to_column: row.get("to_column"),
-            constraint_name: row.get("constraint_name"),
-        });
-    }
-
-    pool.close().await;
-
-    tracing::info!("Found {} virtual relationships from flex_model_fields", relationships.len());
-    Ok(relationships)
-}
-
 pub async fn generate_complete_metadata(
     config: &ndc_postgres_configuration::ParsedConfiguration,
     output_dir: &str,
@@ -844,38 +796,8 @@ pub async fn generate_complete_metadata(
 
     let all_tables = &full_config.metadata.tables.0;
 
-    // Query BOTH physical FKs AND virtual relationships from metadata
-    tracing::info!("🔍 Querying relationships from database and metadata...");
-    let mut base_foreign_keys = query_foreign_keys(connection_uri).await?;
-
-    // If no physical FKs found, try to get virtual relationships from flex_model_fields
-    if base_foreign_keys.is_empty() {
-        tracing::info!("   No physical FK constraints found, querying virtual relationships from flex_model_fields...");
-        let virtual_rels = query_virtual_relationships_from_metadata(connection_uri).await.unwrap_or_else(|e| {
-            tracing::warn!("   Failed to query virtual relationships: {}", e);
-            Vec::new()
-        });
-        base_foreign_keys = virtual_rels;
-    }
-
-    tracing::info!("   Base relationships (from non-snapshot tables): {}", base_foreign_keys.len());
-
-    // 🆕 AUGMENT WITH SNAPSHOT RELATIONSHIPS
-    // Collect all table names (schema_table format) from introspected config
-    let all_table_names: Vec<String> = all_tables.keys().map(|k| k.as_str().to_string()).collect();
-
-    tracing::info!("📸 Checking for snapshot tables...");
-    let snapshot_count = all_table_names.iter().filter(|t| t.ends_with("_Snapshot")).count();
-    tracing::info!("   Found {} snapshot tables out of {} total tables", snapshot_count, all_table_names.len());
-
-    // Augment base FK relationships with virtual snapshot relationships (X2 multiplier)
-    // Input: base FKs from non-snapshot tables
-    // Output: base FKs + virtual snapshot FKs (each base FK generates 2 virtual FKs for snapshot)
-    let foreign_keys = crate::routes::introspect_snapshot::augment_with_snapshot_relationships(
-        base_foreign_keys,
-        &all_table_names
-    );
-    // Now foreign_keys contains: base FKs + snapshot virtual FKs
+    // Query foreign keys from database
+    let foreign_keys = query_foreign_keys(connection_uri).await?;
 
     // Build relationship mapping: table_name -> Vec<(relationship_name, target_type_name)>
     // This will be used when generating BooleanExpressionType for each table

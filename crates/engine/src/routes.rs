@@ -1,6 +1,5 @@
 mod graphql;
 mod introspect;
-mod introspect_snapshot;
 mod introspect_native_queries_simple;
 pub use graphql::{handle_explain_request, handle_request};
 pub use introspect::{handle_introspect_request, generate_complete_metadata};

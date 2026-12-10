@@ -55,17 +55,9 @@ echo ""
 
 # Test 2: Introspect database (which will merge native queries)
 echo -e "${YELLOW}Step 2: Introspecting database (will merge native queries)...${NC}"
-
-# Load database URL from .env
-if [ -f .env ]; then
-    export $(grep -v '^#' .env | xargs)
-fi
-
-DB_URI="${POSTGRES_DATABASE_URL:-postgresql://flexos_admin:J9a322G340yLbPQ0iA@localhost:5432/flexos}"
-
 DB_RESULT=$(curl -s -X POST http://localhost:3000/introspect \
   -H "Content-Type: application/json" \
-  -d "{\"connection_uri\":\"$DB_URI\"}")
+  -d '{"connection_uri":"postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos"}')
 
 DB_SUCCESS=$(echo "$DB_RESULT" | jq -r '.success // false')
 DB_TABLES=$(echo "$DB_RESULT" | jq -r '.tables_count // 0')
