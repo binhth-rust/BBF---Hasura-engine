@@ -1112,7 +1112,31 @@ pub async fn generate_complete_metadata(
             && !reverse_rels_created.contains(&pair_key) {
             // Always add By{Column} suffix to reverse relationships for clarity
             let base_name = to_camel_case(from_table);
-            let column_name = to_graphql_type_name(&fk.from_column);
+
+            // Strip target table prefix from column name
+            // Column examples: DLC_BenPha_idBanGhi, dlc_ben_pha_id_ban_ghi
+            // Table: cdbvn_kchtdb_DLC_BenPha -> extract DLC_BenPha as prefix
+            let column_name_stripped = {
+                let col = &fk.from_column;
+
+                // Extract shortened table name (remove database prefix)
+                let table_parts: Vec<&str> = to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    // Skip first 2 parts (cdbvn, kchtdb), keep rest as-is (preserve case)
+                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                } else {
+                    to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                };
+
+                // Try matching with trailing underscore
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
+            let column_name = to_graphql_type_name(column_name_stripped);
             let column_name_pascal = {
                 let mut chars = column_name.chars();
                 match chars.next() {
