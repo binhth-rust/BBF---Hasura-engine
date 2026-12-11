@@ -75,7 +75,24 @@ pub fn augment_with_snapshot_relationships(
             snapshot_from, base_fk.from_column, base_fk.to_table, base_fk.to_column
         );
 
-        // 3. Virtual FK: Base → Snapshot (self-reference for target table)
+        // 3. Virtual FK: SourceBase → SourceSnapshot (self-reference for source table)
+        // Source base table → Source snapshot table (for symmetric pair)
+        // e.g., DLC_BenPha → DLC_BenPha_Snapshot
+        result.push(ForeignKeyRelationship {
+            from_table: base_fk.from_table.clone(),
+            from_column: base_fk.from_column.clone(),
+            to_table: snapshot_from.clone(),
+            to_column: base_fk.from_column.clone(),
+            constraint_name: format!("{}_source_base_to_snapshot", base_fk.constraint_name),
+        });
+        snapshot_rels_added += 1;
+
+        tracing::info!(
+            "   ✓ SourceBase→SourceSnapshot: {} ({}) → {} ({})",
+            base_fk.from_table, base_fk.from_column, snapshot_from, base_fk.from_column
+        );
+
+        // 4. Virtual FK: TargetBase → TargetSnapshot (self-reference for target table)
         // Target base table → Target snapshot table (for symmetric pair)
         // e.g., DM_PhuongXa → DM_PhuongXa_Snapshot
         let target_snapshot = format!("{}_Snapshot", base_fk.to_table);
