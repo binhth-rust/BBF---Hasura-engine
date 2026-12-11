@@ -980,6 +980,10 @@ pub async fn generate_complete_metadata(
     // Shared between loop 1 (relationship_map) and loop 2 (Relationship objects)
     let mut actual_relationship_names: HashMap<String, Vec<(String, String)>> = HashMap::new();
 
+    // Map FK signature to final relationship name for loop 2 lookup
+    // Key: (from_table, to_table, from_column, to_column), Value: (forward_rel_name, reverse_rel_name_opt)
+    let mut fk_to_relationship_name: HashMap<(String, String, String, String), (String, Option<String>)> = HashMap::new();
+
     // Pre-build a map of table_name -> column_names for field conflict checking
     let table_column_names: HashMap<String, Vec<String>> = filtered_tables
         .iter()
