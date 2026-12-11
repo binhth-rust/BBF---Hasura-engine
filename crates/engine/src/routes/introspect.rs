@@ -1015,7 +1015,7 @@ pub async fn generate_complete_metadata(
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
             let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
-            let field_name = to_pascal_case(&fk.to_column);
+            let field_name = to_graphql_type_name(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
 
@@ -2551,8 +2551,8 @@ pub async fn generate_complete_metadata(
             continue;
         }
 
-        let from_type_name = to_pascal_case(&fk.from_table);
-        let to_type_name = to_pascal_case(&fk.to_table);
+        let from_type_name = to_graphql_type_name(&fk.from_table);
+        let to_type_name = to_graphql_type_name(&fk.to_table);
 
         // Check if the foreign key column is unique (determines one-to-one vs many-to-one)
         let is_unique_fk = unique_columns
@@ -2585,7 +2585,7 @@ pub async fn generate_complete_metadata(
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
             let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
-            let field_name = to_pascal_case(&fk.to_column);
+            let field_name = to_graphql_type_name(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
         }
 
@@ -2937,19 +2937,8 @@ fn to_graphql_type_name(s: &str) -> String {
 }
 
 fn to_camel_case(s: &str) -> String {
-    let parts: Vec<&str> = s.split('_').collect();
-    if parts.is_empty() {
-        return String::new();
-    }
-    let mut result = parts[0].to_string();
-    for part in &parts[1..] {
-        let mut chars = part.chars();
-        if let Some(first) = chars.next() {
-            result.push_str(&first.to_uppercase().to_string());
-            result.push_str(&chars.collect::<String>());
-        }
-    }
-    result
+    // Use to_graphql_type_name which already normalizes all-caps and lowercases first char
+    to_graphql_type_name(s)
 }
 
 fn pluralize(s: &str) -> String {
