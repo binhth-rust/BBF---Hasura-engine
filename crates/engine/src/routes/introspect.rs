@@ -976,6 +976,10 @@ pub async fn generate_complete_metadata(
     // Track used relationship names per table to handle duplicates (same as Relationship objects generation)
     let mut used_relationship_names_map: HashMap<String, HashSet<String>> = HashMap::new();
 
+    // Track actual generated relationship names (after all transformations) for BooleanExpressionType
+    // Shared between loop 1 (relationship_map) and loop 2 (Relationship objects)
+    let mut actual_relationship_names: HashMap<String, Vec<(String, String)>> = HashMap::new();
+
     // Pre-build a map of table_name -> column_names for field conflict checking
     let table_column_names: HashMap<String, Vec<String>> = filtered_tables
         .iter()
@@ -2564,8 +2568,7 @@ pub async fn generate_complete_metadata(
     // Reuse the same HashMap from relationship_map generation to maintain consistency
     // let mut used_relationship_names_objects: HashMap<String, HashSet<String>> = HashMap::new();
 
-    // Track actual generated relationship names (after all transformations) for BooleanExpressionType
-    let mut actual_relationship_names: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    // actual_relationship_names already populated by loop 1 above - reuse it here
 
     for fk in &foreign_keys {
         // Only generate relationships for tables we're processing
@@ -2683,11 +2686,7 @@ pub async fn generate_complete_metadata(
 
         used_names.insert(relationship_name.clone());
 
-        // Track actual relationship name after all transformations for BooleanExpressionType
-        actual_relationship_names
-            .entry(fk.from_table.clone())
-            .or_insert_with(Vec::new)
-            .push((relationship_name.clone(), to_type_name.clone()));
+        // Note: actual_relationship_names already populated by loop 1 - don't track here to avoid overwriting
 
         // Forward Relationship (many-to-one or one-to-one): from_table -> to_table
         objects.push(json!({
@@ -2772,11 +2771,7 @@ pub async fn generate_complete_metadata(
 
             used_reverse_names.insert(simple_rel_name.clone());
 
-            // Track actual reverse relationship name for BooleanExpressionType
-            actual_relationship_names
-                .entry(fk.to_table.clone())
-                .or_insert_with(Vec::new)
-                .push((simple_rel_name.clone(), from_type_name.clone()));
+            // Note: actual_relationship_names already populated by loop 1 - don't track here to avoid overwriting
 
             // Determine relationship type based on FK uniqueness
             let reverse_relationship_type = if is_unique_fk { "Object" } else { "Array" };

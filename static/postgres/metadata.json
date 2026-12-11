@@ -138577,174 +138577,6 @@
           "kind": "ScalarType",
           "version": "v1",
           "definition": {
-            "name": "Bpchar",
-            "graphql": {
-              "typeName": "Bpchar"
-            }
-          }
-        },
-        {
-          "kind": "BooleanExpressionType",
-          "version": "v1",
-          "definition": {
-            "name": "BpcharBoolExp",
-            "operand": {
-              "scalar": {
-                "type": "Bpchar",
-                "comparisonOperators": [
-                  {
-                    "name": "_eq",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_neq",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_gt",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_gte",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_lt",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_lte",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_in",
-                    "argumentType": "[Bpchar!]!"
-                  },
-                  {
-                    "name": "_nin",
-                    "argumentType": "[Bpchar!]!"
-                  },
-                  {
-                    "name": "_like",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_nlike",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_ilike",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_nilike",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_regex",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_nregex",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_iregex",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "_niregex",
-                    "argumentType": "Bpchar!"
-                  },
-                  {
-                    "name": "starts_with",
-                    "argumentType": "Bpchar!"
-                  }
-                ],
-                "dataConnectorOperatorMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "bpchar",
-                    "operatorMapping": {}
-                  }
-                ]
-              }
-            },
-            "logicalOperators": {
-              "enable": true
-            },
-            "isNull": {
-              "enable": true
-            },
-            "graphql": {
-              "typeName": "BpcharBoolExp"
-            }
-          }
-        },
-        {
-          "kind": "AggregateExpression",
-          "version": "v1",
-          "definition": {
-            "name": "BpcharAggregateExp",
-            "operand": {
-              "scalar": {
-                "aggregatedType": "Bpchar",
-                "aggregationFunctions": [
-                  {
-                    "name": "min",
-                    "returnType": "Bpchar!"
-                  },
-                  {
-                    "name": "max",
-                    "returnType": "Bpchar!"
-                  }
-                ],
-                "dataConnectorAggregationFunctionMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "bpchar",
-                    "functionMapping": {
-                      "min": {
-                        "name": "min"
-                      },
-                      "max": {
-                        "name": "max"
-                      },
-                      "count_distinct": {
-                        "name": "count_distinct"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "count": {
-              "enable": true
-            },
-            "countDistinct": {
-              "enable": true
-            },
-            "graphql": {
-              "selectTypeName": "BpcharAggregateSelection"
-            }
-          }
-        },
-        {
-          "kind": "DataConnectorScalarRepresentation",
-          "version": "v1",
-          "definition": {
-            "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "bpchar",
-            "representation": "Bpchar",
-            "graphql": {
-              "comparisonExpressionTypeName": "bpcharComparisonExp"
-            }
-          }
-        },
-        {
-          "kind": "ScalarType",
-          "version": "v1",
-          "definition": {
             "name": "Varchar",
             "graphql": {
               "typeName": "Varchar"
@@ -138913,9 +138745,9 @@
           "kind": "ScalarType",
           "version": "v1",
           "definition": {
-            "name": "Jsonb",
+            "name": "Date",
             "graphql": {
-              "typeName": "Jsonb"
+              "typeName": "Date"
             }
           }
         },
@@ -138923,84 +138755,84 @@
           "kind": "BooleanExpressionType",
           "version": "v1",
           "definition": {
-            "name": "JsonbBoolExp",
+            "name": "DateBoolExp",
             "operand": {
               "scalar": {
-                "type": "Jsonb",
+                "type": "Date",
                 "comparisonOperators": [
                   {
                     "name": "_eq",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_neq",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_gt",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_gte",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_lt",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_lte",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_in",
-                    "argumentType": "[Jsonb!]!"
+                    "argumentType": "[Date!]!"
                   },
                   {
                     "name": "_nin",
-                    "argumentType": "[Jsonb!]!"
+                    "argumentType": "[Date!]!"
                   },
                   {
                     "name": "_like",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_nlike",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_ilike",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_nilike",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_regex",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_nregex",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_iregex",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "_niregex",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   },
                   {
                     "name": "starts_with",
-                    "argumentType": "Jsonb!"
+                    "argumentType": "Date!"
                   }
                 ],
                 "dataConnectorOperatorMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "jsonb",
+                    "dataConnectorScalarType": "date",
                     "operatorMapping": {}
                   }
                 ]
@@ -139013,7 +138845,7 @@
               "enable": true
             },
             "graphql": {
-              "typeName": "JsonbBoolExp"
+              "typeName": "DateBoolExp"
             }
           }
         },
@@ -139021,24 +138853,24 @@
           "kind": "AggregateExpression",
           "version": "v1",
           "definition": {
-            "name": "JsonbAggregateExp",
+            "name": "DateAggregateExp",
             "operand": {
               "scalar": {
-                "aggregatedType": "Jsonb",
+                "aggregatedType": "Date",
                 "aggregationFunctions": [
                   {
                     "name": "min",
-                    "returnType": "Jsonb!"
+                    "returnType": "Date!"
                   },
                   {
                     "name": "max",
-                    "returnType": "Jsonb!"
+                    "returnType": "Date!"
                   }
                 ],
                 "dataConnectorAggregationFunctionMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "jsonb",
+                    "dataConnectorScalarType": "date",
                     "functionMapping": {
                       "min": {
                         "name": "min"
@@ -139061,7 +138893,7 @@
               "enable": true
             },
             "graphql": {
-              "selectTypeName": "JsonbAggregateSelection"
+              "selectTypeName": "DateAggregateSelection"
             }
           }
         },
@@ -139070,10 +138902,10 @@
           "version": "v1",
           "definition": {
             "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "jsonb",
-            "representation": "Jsonb",
+            "dataConnectorScalarType": "date",
+            "representation": "Date",
             "graphql": {
-              "comparisonExpressionTypeName": "jsonbComparisonExp"
+              "comparisonExpressionTypeName": "dateComparisonExp"
             }
           }
         },
@@ -139081,9 +138913,9 @@
           "kind": "ScalarType",
           "version": "v1",
           "definition": {
-            "name": "Uuid",
+            "name": "Ltree",
             "graphql": {
-              "typeName": "Uuid"
+              "typeName": "Ltree"
             }
           }
         },
@@ -139091,84 +138923,84 @@
           "kind": "BooleanExpressionType",
           "version": "v1",
           "definition": {
-            "name": "UuidBoolExp",
+            "name": "LtreeBoolExp",
             "operand": {
               "scalar": {
-                "type": "Uuid",
+                "type": "Ltree",
                 "comparisonOperators": [
                   {
                     "name": "_eq",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_neq",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_gt",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_gte",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_lt",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_lte",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_in",
-                    "argumentType": "[Uuid!]!"
+                    "argumentType": "[Ltree!]!"
                   },
                   {
                     "name": "_nin",
-                    "argumentType": "[Uuid!]!"
+                    "argumentType": "[Ltree!]!"
                   },
                   {
                     "name": "_like",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_nlike",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_ilike",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_nilike",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_regex",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_nregex",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_iregex",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "_niregex",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   },
                   {
                     "name": "starts_with",
-                    "argumentType": "Uuid!"
+                    "argumentType": "Ltree!"
                   }
                 ],
                 "dataConnectorOperatorMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "uuid",
+                    "dataConnectorScalarType": "ltree",
                     "operatorMapping": {}
                   }
                 ]
@@ -139181,7 +139013,7 @@
               "enable": true
             },
             "graphql": {
-              "typeName": "UuidBoolExp"
+              "typeName": "LtreeBoolExp"
             }
           }
         },
@@ -139189,24 +139021,24 @@
           "kind": "AggregateExpression",
           "version": "v1",
           "definition": {
-            "name": "UuidAggregateExp",
+            "name": "LtreeAggregateExp",
             "operand": {
               "scalar": {
-                "aggregatedType": "Uuid",
+                "aggregatedType": "Ltree",
                 "aggregationFunctions": [
                   {
                     "name": "min",
-                    "returnType": "Uuid!"
+                    "returnType": "Ltree!"
                   },
                   {
                     "name": "max",
-                    "returnType": "Uuid!"
+                    "returnType": "Ltree!"
                   }
                 ],
                 "dataConnectorAggregationFunctionMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "uuid",
+                    "dataConnectorScalarType": "ltree",
                     "functionMapping": {
                       "min": {
                         "name": "min"
@@ -139229,7 +139061,7 @@
               "enable": true
             },
             "graphql": {
-              "selectTypeName": "UuidAggregateSelection"
+              "selectTypeName": "LtreeAggregateSelection"
             }
           }
         },
@@ -139238,626 +139070,10 @@
           "version": "v1",
           "definition": {
             "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "uuid",
-            "representation": "Uuid",
+            "dataConnectorScalarType": "ltree",
+            "representation": "Ltree",
             "graphql": {
-              "comparisonExpressionTypeName": "uuidComparisonExp"
-            }
-          }
-        },
-        {
-          "kind": "ScalarType",
-          "version": "v1",
-          "definition": {
-            "name": "Int4",
-            "graphql": {
-              "typeName": "Int4"
-            }
-          }
-        },
-        {
-          "kind": "BooleanExpressionType",
-          "version": "v1",
-          "definition": {
-            "name": "Int4BoolExp",
-            "operand": {
-              "scalar": {
-                "type": "Int4",
-                "comparisonOperators": [
-                  {
-                    "name": "_eq",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_neq",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_gt",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_gte",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_lt",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_lte",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_in",
-                    "argumentType": "[Int4!]!"
-                  },
-                  {
-                    "name": "_nin",
-                    "argumentType": "[Int4!]!"
-                  },
-                  {
-                    "name": "_like",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_nlike",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_ilike",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_nilike",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_regex",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_nregex",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_iregex",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "_niregex",
-                    "argumentType": "Int4!"
-                  },
-                  {
-                    "name": "starts_with",
-                    "argumentType": "Int4!"
-                  }
-                ],
-                "dataConnectorOperatorMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "int4",
-                    "operatorMapping": {}
-                  }
-                ]
-              }
-            },
-            "logicalOperators": {
-              "enable": true
-            },
-            "isNull": {
-              "enable": true
-            },
-            "graphql": {
-              "typeName": "Int4BoolExp"
-            }
-          }
-        },
-        {
-          "kind": "AggregateExpression",
-          "version": "v1",
-          "definition": {
-            "name": "Int4AggregateExp",
-            "operand": {
-              "scalar": {
-                "aggregatedType": "Int4",
-                "aggregationFunctions": [
-                  {
-                    "name": "sum",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "avg",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "min",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "max",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "stddev",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "stddev_pop",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "stddev_samp",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "var_pop",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "var_samp",
-                    "returnType": "Int4!"
-                  },
-                  {
-                    "name": "variance",
-                    "returnType": "Int4!"
-                  }
-                ],
-                "dataConnectorAggregationFunctionMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "int4",
-                    "functionMapping": {
-                      "sum": {
-                        "name": "sum"
-                      },
-                      "avg": {
-                        "name": "avg"
-                      },
-                      "min": {
-                        "name": "min"
-                      },
-                      "max": {
-                        "name": "max"
-                      },
-                      "stddev": {
-                        "name": "stddev"
-                      },
-                      "stddev_pop": {
-                        "name": "stddev_pop"
-                      },
-                      "stddev_samp": {
-                        "name": "stddev_samp"
-                      },
-                      "var_pop": {
-                        "name": "var_pop"
-                      },
-                      "var_samp": {
-                        "name": "var_samp"
-                      },
-                      "variance": {
-                        "name": "variance"
-                      },
-                      "count_distinct": {
-                        "name": "count_distinct"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "count": {
-              "enable": true
-            },
-            "countDistinct": {
-              "enable": true
-            },
-            "graphql": {
-              "selectTypeName": "Int4AggregateSelection"
-            }
-          }
-        },
-        {
-          "kind": "DataConnectorScalarRepresentation",
-          "version": "v1",
-          "definition": {
-            "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "int4",
-            "representation": "Int4",
-            "graphql": {
-              "comparisonExpressionTypeName": "int4ComparisonExp"
-            }
-          }
-        },
-        {
-          "kind": "ScalarType",
-          "version": "v1",
-          "definition": {
-            "name": "Timestamp",
-            "graphql": {
-              "typeName": "Timestamp"
-            }
-          }
-        },
-        {
-          "kind": "BooleanExpressionType",
-          "version": "v1",
-          "definition": {
-            "name": "TimestampBoolExp",
-            "operand": {
-              "scalar": {
-                "type": "Timestamp",
-                "comparisonOperators": [
-                  {
-                    "name": "_eq",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_neq",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_gt",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_gte",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_lt",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_lte",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_in",
-                    "argumentType": "[Timestamp!]!"
-                  },
-                  {
-                    "name": "_nin",
-                    "argumentType": "[Timestamp!]!"
-                  },
-                  {
-                    "name": "_like",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_nlike",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_ilike",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_nilike",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_regex",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_nregex",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_iregex",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "_niregex",
-                    "argumentType": "Timestamp!"
-                  },
-                  {
-                    "name": "starts_with",
-                    "argumentType": "Timestamp!"
-                  }
-                ],
-                "dataConnectorOperatorMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "timestamp",
-                    "operatorMapping": {}
-                  }
-                ]
-              }
-            },
-            "logicalOperators": {
-              "enable": true
-            },
-            "isNull": {
-              "enable": true
-            },
-            "graphql": {
-              "typeName": "TimestampBoolExp"
-            }
-          }
-        },
-        {
-          "kind": "AggregateExpression",
-          "version": "v1",
-          "definition": {
-            "name": "TimestampAggregateExp",
-            "operand": {
-              "scalar": {
-                "aggregatedType": "Timestamp",
-                "aggregationFunctions": [
-                  {
-                    "name": "min",
-                    "returnType": "Timestamp!"
-                  },
-                  {
-                    "name": "max",
-                    "returnType": "Timestamp!"
-                  }
-                ],
-                "dataConnectorAggregationFunctionMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "timestamp",
-                    "functionMapping": {
-                      "min": {
-                        "name": "min"
-                      },
-                      "max": {
-                        "name": "max"
-                      },
-                      "count_distinct": {
-                        "name": "count_distinct"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "count": {
-              "enable": true
-            },
-            "countDistinct": {
-              "enable": true
-            },
-            "graphql": {
-              "selectTypeName": "TimestampAggregateSelection"
-            }
-          }
-        },
-        {
-          "kind": "DataConnectorScalarRepresentation",
-          "version": "v1",
-          "definition": {
-            "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "timestamp",
-            "representation": "Timestamp",
-            "graphql": {
-              "comparisonExpressionTypeName": "timestampComparisonExp"
-            }
-          }
-        },
-        {
-          "kind": "ScalarType",
-          "version": "v1",
-          "definition": {
-            "name": "Int8",
-            "graphql": {
-              "typeName": "Int8"
-            }
-          }
-        },
-        {
-          "kind": "BooleanExpressionType",
-          "version": "v1",
-          "definition": {
-            "name": "Int8BoolExp",
-            "operand": {
-              "scalar": {
-                "type": "Int8",
-                "comparisonOperators": [
-                  {
-                    "name": "_eq",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_neq",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_gt",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_gte",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_lt",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_lte",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_in",
-                    "argumentType": "[Int8!]!"
-                  },
-                  {
-                    "name": "_nin",
-                    "argumentType": "[Int8!]!"
-                  },
-                  {
-                    "name": "_like",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_nlike",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_ilike",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_nilike",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_regex",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_nregex",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_iregex",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "_niregex",
-                    "argumentType": "Int8!"
-                  },
-                  {
-                    "name": "starts_with",
-                    "argumentType": "Int8!"
-                  }
-                ],
-                "dataConnectorOperatorMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "int8",
-                    "operatorMapping": {}
-                  }
-                ]
-              }
-            },
-            "logicalOperators": {
-              "enable": true
-            },
-            "isNull": {
-              "enable": true
-            },
-            "graphql": {
-              "typeName": "Int8BoolExp"
-            }
-          }
-        },
-        {
-          "kind": "AggregateExpression",
-          "version": "v1",
-          "definition": {
-            "name": "Int8AggregateExp",
-            "operand": {
-              "scalar": {
-                "aggregatedType": "Int8",
-                "aggregationFunctions": [
-                  {
-                    "name": "sum",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "avg",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "min",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "max",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "stddev",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "stddev_pop",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "stddev_samp",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "var_pop",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "var_samp",
-                    "returnType": "Int8!"
-                  },
-                  {
-                    "name": "variance",
-                    "returnType": "Int8!"
-                  }
-                ],
-                "dataConnectorAggregationFunctionMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "int8",
-                    "functionMapping": {
-                      "sum": {
-                        "name": "sum"
-                      },
-                      "avg": {
-                        "name": "avg"
-                      },
-                      "min": {
-                        "name": "min"
-                      },
-                      "max": {
-                        "name": "max"
-                      },
-                      "stddev": {
-                        "name": "stddev"
-                      },
-                      "stddev_pop": {
-                        "name": "stddev_pop"
-                      },
-                      "stddev_samp": {
-                        "name": "stddev_samp"
-                      },
-                      "var_pop": {
-                        "name": "var_pop"
-                      },
-                      "var_samp": {
-                        "name": "var_samp"
-                      },
-                      "variance": {
-                        "name": "variance"
-                      },
-                      "count_distinct": {
-                        "name": "count_distinct"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "count": {
-              "enable": true
-            },
-            "countDistinct": {
-              "enable": true
-            },
-            "graphql": {
-              "selectTypeName": "Int8AggregateSelection"
-            }
-          }
-        },
-        {
-          "kind": "DataConnectorScalarRepresentation",
-          "version": "v1",
-          "definition": {
-            "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "int8",
-            "representation": "Int8",
-            "graphql": {
-              "comparisonExpressionTypeName": "int8ComparisonExp"
+              "comparisonExpressionTypeName": "ltreeComparisonExp"
             }
           }
         },
@@ -140026,6 +139242,174 @@
             "representation": "Timestamptz",
             "graphql": {
               "comparisonExpressionTypeName": "timestamptzComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "Jsonb",
+            "graphql": {
+              "typeName": "Jsonb"
+            }
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "JsonbBoolExp",
+            "operand": {
+              "scalar": {
+                "type": "Jsonb",
+                "comparisonOperators": [
+                  {
+                    "name": "_eq",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_neq",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_gt",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_gte",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_lt",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_lte",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_in",
+                    "argumentType": "[Jsonb!]!"
+                  },
+                  {
+                    "name": "_nin",
+                    "argumentType": "[Jsonb!]!"
+                  },
+                  {
+                    "name": "_like",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_nlike",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_ilike",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_nilike",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_regex",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_nregex",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_iregex",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "_niregex",
+                    "argumentType": "Jsonb!"
+                  },
+                  {
+                    "name": "starts_with",
+                    "argumentType": "Jsonb!"
+                  }
+                ],
+                "dataConnectorOperatorMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "jsonb",
+                    "operatorMapping": {}
+                  }
+                ]
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "JsonbBoolExp"
+            }
+          }
+        },
+        {
+          "kind": "AggregateExpression",
+          "version": "v1",
+          "definition": {
+            "name": "JsonbAggregateExp",
+            "operand": {
+              "scalar": {
+                "aggregatedType": "Jsonb",
+                "aggregationFunctions": [
+                  {
+                    "name": "min",
+                    "returnType": "Jsonb!"
+                  },
+                  {
+                    "name": "max",
+                    "returnType": "Jsonb!"
+                  }
+                ],
+                "dataConnectorAggregationFunctionMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "jsonb",
+                    "functionMapping": {
+                      "min": {
+                        "name": "min"
+                      },
+                      "max": {
+                        "name": "max"
+                      },
+                      "count_distinct": {
+                        "name": "count_distinct"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "count": {
+              "enable": true
+            },
+            "countDistinct": {
+              "enable": true
+            },
+            "graphql": {
+              "selectTypeName": "JsonbAggregateSelection"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "jsonb",
+            "representation": "Jsonb",
+            "graphql": {
+              "comparisonExpressionTypeName": "jsonbComparisonExp"
             }
           }
         },
@@ -140257,6 +139641,566 @@
           "kind": "ScalarType",
           "version": "v1",
           "definition": {
+            "name": "Bpchar",
+            "graphql": {
+              "typeName": "Bpchar"
+            }
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "BpcharBoolExp",
+            "operand": {
+              "scalar": {
+                "type": "Bpchar",
+                "comparisonOperators": [
+                  {
+                    "name": "_eq",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_neq",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_gt",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_gte",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_lt",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_lte",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_in",
+                    "argumentType": "[Bpchar!]!"
+                  },
+                  {
+                    "name": "_nin",
+                    "argumentType": "[Bpchar!]!"
+                  },
+                  {
+                    "name": "_like",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_nlike",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_ilike",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_nilike",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_regex",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_nregex",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_iregex",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "_niregex",
+                    "argumentType": "Bpchar!"
+                  },
+                  {
+                    "name": "starts_with",
+                    "argumentType": "Bpchar!"
+                  }
+                ],
+                "dataConnectorOperatorMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "bpchar",
+                    "operatorMapping": {}
+                  }
+                ]
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "BpcharBoolExp"
+            }
+          }
+        },
+        {
+          "kind": "AggregateExpression",
+          "version": "v1",
+          "definition": {
+            "name": "BpcharAggregateExp",
+            "operand": {
+              "scalar": {
+                "aggregatedType": "Bpchar",
+                "aggregationFunctions": [
+                  {
+                    "name": "min",
+                    "returnType": "Bpchar!"
+                  },
+                  {
+                    "name": "max",
+                    "returnType": "Bpchar!"
+                  }
+                ],
+                "dataConnectorAggregationFunctionMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "bpchar",
+                    "functionMapping": {
+                      "min": {
+                        "name": "min"
+                      },
+                      "max": {
+                        "name": "max"
+                      },
+                      "count_distinct": {
+                        "name": "count_distinct"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "count": {
+              "enable": true
+            },
+            "countDistinct": {
+              "enable": true
+            },
+            "graphql": {
+              "selectTypeName": "BpcharAggregateSelection"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "bpchar",
+            "representation": "Bpchar",
+            "graphql": {
+              "comparisonExpressionTypeName": "bpcharComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "Int8",
+            "graphql": {
+              "typeName": "Int8"
+            }
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "Int8BoolExp",
+            "operand": {
+              "scalar": {
+                "type": "Int8",
+                "comparisonOperators": [
+                  {
+                    "name": "_eq",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_neq",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_gt",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_gte",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_lt",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_lte",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_in",
+                    "argumentType": "[Int8!]!"
+                  },
+                  {
+                    "name": "_nin",
+                    "argumentType": "[Int8!]!"
+                  },
+                  {
+                    "name": "_like",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_nlike",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_ilike",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_nilike",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_regex",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_nregex",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_iregex",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "_niregex",
+                    "argumentType": "Int8!"
+                  },
+                  {
+                    "name": "starts_with",
+                    "argumentType": "Int8!"
+                  }
+                ],
+                "dataConnectorOperatorMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "int8",
+                    "operatorMapping": {}
+                  }
+                ]
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "Int8BoolExp"
+            }
+          }
+        },
+        {
+          "kind": "AggregateExpression",
+          "version": "v1",
+          "definition": {
+            "name": "Int8AggregateExp",
+            "operand": {
+              "scalar": {
+                "aggregatedType": "Int8",
+                "aggregationFunctions": [
+                  {
+                    "name": "sum",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "avg",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "min",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "max",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "stddev",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "stddev_pop",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "stddev_samp",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "var_pop",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "var_samp",
+                    "returnType": "Int8!"
+                  },
+                  {
+                    "name": "variance",
+                    "returnType": "Int8!"
+                  }
+                ],
+                "dataConnectorAggregationFunctionMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "int8",
+                    "functionMapping": {
+                      "sum": {
+                        "name": "sum"
+                      },
+                      "avg": {
+                        "name": "avg"
+                      },
+                      "min": {
+                        "name": "min"
+                      },
+                      "max": {
+                        "name": "max"
+                      },
+                      "stddev": {
+                        "name": "stddev"
+                      },
+                      "stddev_pop": {
+                        "name": "stddev_pop"
+                      },
+                      "stddev_samp": {
+                        "name": "stddev_samp"
+                      },
+                      "var_pop": {
+                        "name": "var_pop"
+                      },
+                      "var_samp": {
+                        "name": "var_samp"
+                      },
+                      "variance": {
+                        "name": "variance"
+                      },
+                      "count_distinct": {
+                        "name": "count_distinct"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "count": {
+              "enable": true
+            },
+            "countDistinct": {
+              "enable": true
+            },
+            "graphql": {
+              "selectTypeName": "Int8AggregateSelection"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "int8",
+            "representation": "Int8",
+            "graphql": {
+              "comparisonExpressionTypeName": "int8ComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "Timestamp",
+            "graphql": {
+              "typeName": "Timestamp"
+            }
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "TimestampBoolExp",
+            "operand": {
+              "scalar": {
+                "type": "Timestamp",
+                "comparisonOperators": [
+                  {
+                    "name": "_eq",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_neq",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_gt",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_gte",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_lt",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_lte",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_in",
+                    "argumentType": "[Timestamp!]!"
+                  },
+                  {
+                    "name": "_nin",
+                    "argumentType": "[Timestamp!]!"
+                  },
+                  {
+                    "name": "_like",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_nlike",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_ilike",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_nilike",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_regex",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_nregex",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_iregex",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "_niregex",
+                    "argumentType": "Timestamp!"
+                  },
+                  {
+                    "name": "starts_with",
+                    "argumentType": "Timestamp!"
+                  }
+                ],
+                "dataConnectorOperatorMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "timestamp",
+                    "operatorMapping": {}
+                  }
+                ]
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "TimestampBoolExp"
+            }
+          }
+        },
+        {
+          "kind": "AggregateExpression",
+          "version": "v1",
+          "definition": {
+            "name": "TimestampAggregateExp",
+            "operand": {
+              "scalar": {
+                "aggregatedType": "Timestamp",
+                "aggregationFunctions": [
+                  {
+                    "name": "min",
+                    "returnType": "Timestamp!"
+                  },
+                  {
+                    "name": "max",
+                    "returnType": "Timestamp!"
+                  }
+                ],
+                "dataConnectorAggregationFunctionMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "timestamp",
+                    "functionMapping": {
+                      "min": {
+                        "name": "min"
+                      },
+                      "max": {
+                        "name": "max"
+                      },
+                      "count_distinct": {
+                        "name": "count_distinct"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "count": {
+              "enable": true
+            },
+            "countDistinct": {
+              "enable": true
+            },
+            "graphql": {
+              "selectTypeName": "TimestampAggregateSelection"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "timestamp",
+            "representation": "Timestamp",
+            "graphql": {
+              "comparisonExpressionTypeName": "timestampComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
             "name": "Boolean",
             "graphql": {
               "typeName": "Boolean"
@@ -140418,6 +140362,230 @@
             "representation": "Boolean",
             "graphql": {
               "comparisonExpressionTypeName": "boolComparisonExp"
+            }
+          }
+        },
+        {
+          "kind": "ScalarType",
+          "version": "v1",
+          "definition": {
+            "name": "Int4",
+            "graphql": {
+              "typeName": "Int4"
+            }
+          }
+        },
+        {
+          "kind": "BooleanExpressionType",
+          "version": "v1",
+          "definition": {
+            "name": "Int4BoolExp",
+            "operand": {
+              "scalar": {
+                "type": "Int4",
+                "comparisonOperators": [
+                  {
+                    "name": "_eq",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_neq",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_gt",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_gte",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_lt",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_lte",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_in",
+                    "argumentType": "[Int4!]!"
+                  },
+                  {
+                    "name": "_nin",
+                    "argumentType": "[Int4!]!"
+                  },
+                  {
+                    "name": "_like",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_nlike",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_ilike",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_nilike",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_regex",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_nregex",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_iregex",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "_niregex",
+                    "argumentType": "Int4!"
+                  },
+                  {
+                    "name": "starts_with",
+                    "argumentType": "Int4!"
+                  }
+                ],
+                "dataConnectorOperatorMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "int4",
+                    "operatorMapping": {}
+                  }
+                ]
+              }
+            },
+            "logicalOperators": {
+              "enable": true
+            },
+            "isNull": {
+              "enable": true
+            },
+            "graphql": {
+              "typeName": "Int4BoolExp"
+            }
+          }
+        },
+        {
+          "kind": "AggregateExpression",
+          "version": "v1",
+          "definition": {
+            "name": "Int4AggregateExp",
+            "operand": {
+              "scalar": {
+                "aggregatedType": "Int4",
+                "aggregationFunctions": [
+                  {
+                    "name": "sum",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "avg",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "min",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "max",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "stddev",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "stddev_pop",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "stddev_samp",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "var_pop",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "var_samp",
+                    "returnType": "Int4!"
+                  },
+                  {
+                    "name": "variance",
+                    "returnType": "Int4!"
+                  }
+                ],
+                "dataConnectorAggregationFunctionMapping": [
+                  {
+                    "dataConnectorName": "postgres",
+                    "dataConnectorScalarType": "int4",
+                    "functionMapping": {
+                      "sum": {
+                        "name": "sum"
+                      },
+                      "avg": {
+                        "name": "avg"
+                      },
+                      "min": {
+                        "name": "min"
+                      },
+                      "max": {
+                        "name": "max"
+                      },
+                      "stddev": {
+                        "name": "stddev"
+                      },
+                      "stddev_pop": {
+                        "name": "stddev_pop"
+                      },
+                      "stddev_samp": {
+                        "name": "stddev_samp"
+                      },
+                      "var_pop": {
+                        "name": "var_pop"
+                      },
+                      "var_samp": {
+                        "name": "var_samp"
+                      },
+                      "variance": {
+                        "name": "variance"
+                      },
+                      "count_distinct": {
+                        "name": "count_distinct"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "count": {
+              "enable": true
+            },
+            "countDistinct": {
+              "enable": true
+            },
+            "graphql": {
+              "selectTypeName": "Int4AggregateSelection"
+            }
+          }
+        },
+        {
+          "kind": "DataConnectorScalarRepresentation",
+          "version": "v1",
+          "definition": {
+            "dataConnectorName": "postgres",
+            "dataConnectorScalarType": "int4",
+            "representation": "Int4",
+            "graphql": {
+              "comparisonExpressionTypeName": "int4ComparisonExp"
             }
           }
         },
@@ -140593,9 +140761,9 @@
           "kind": "ScalarType",
           "version": "v1",
           "definition": {
-            "name": "Ltree",
+            "name": "Uuid",
             "graphql": {
-              "typeName": "Ltree"
+              "typeName": "Uuid"
             }
           }
         },
@@ -140603,84 +140771,84 @@
           "kind": "BooleanExpressionType",
           "version": "v1",
           "definition": {
-            "name": "LtreeBoolExp",
+            "name": "UuidBoolExp",
             "operand": {
               "scalar": {
-                "type": "Ltree",
+                "type": "Uuid",
                 "comparisonOperators": [
                   {
                     "name": "_eq",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_neq",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_gt",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_gte",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_lt",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_lte",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_in",
-                    "argumentType": "[Ltree!]!"
+                    "argumentType": "[Uuid!]!"
                   },
                   {
                     "name": "_nin",
-                    "argumentType": "[Ltree!]!"
+                    "argumentType": "[Uuid!]!"
                   },
                   {
                     "name": "_like",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_nlike",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_ilike",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_nilike",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_regex",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_nregex",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_iregex",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "_niregex",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   },
                   {
                     "name": "starts_with",
-                    "argumentType": "Ltree!"
+                    "argumentType": "Uuid!"
                   }
                 ],
                 "dataConnectorOperatorMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "ltree",
+                    "dataConnectorScalarType": "uuid",
                     "operatorMapping": {}
                   }
                 ]
@@ -140693,7 +140861,7 @@
               "enable": true
             },
             "graphql": {
-              "typeName": "LtreeBoolExp"
+              "typeName": "UuidBoolExp"
             }
           }
         },
@@ -140701,24 +140869,24 @@
           "kind": "AggregateExpression",
           "version": "v1",
           "definition": {
-            "name": "LtreeAggregateExp",
+            "name": "UuidAggregateExp",
             "operand": {
               "scalar": {
-                "aggregatedType": "Ltree",
+                "aggregatedType": "Uuid",
                 "aggregationFunctions": [
                   {
                     "name": "min",
-                    "returnType": "Ltree!"
+                    "returnType": "Uuid!"
                   },
                   {
                     "name": "max",
-                    "returnType": "Ltree!"
+                    "returnType": "Uuid!"
                   }
                 ],
                 "dataConnectorAggregationFunctionMapping": [
                   {
                     "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "ltree",
+                    "dataConnectorScalarType": "uuid",
                     "functionMapping": {
                       "min": {
                         "name": "min"
@@ -140741,7 +140909,7 @@
               "enable": true
             },
             "graphql": {
-              "selectTypeName": "LtreeAggregateSelection"
+              "selectTypeName": "UuidAggregateSelection"
             }
           }
         },
@@ -140750,10 +140918,10 @@
           "version": "v1",
           "definition": {
             "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "ltree",
-            "representation": "Ltree",
+            "dataConnectorScalarType": "uuid",
+            "representation": "Uuid",
             "graphql": {
-              "comparisonExpressionTypeName": "ltreeComparisonExp"
+              "comparisonExpressionTypeName": "uuidComparisonExp"
             }
           }
         },
@@ -140982,192 +141150,6 @@
           }
         },
         {
-          "kind": "ScalarType",
-          "version": "v1",
-          "definition": {
-            "name": "Date",
-            "graphql": {
-              "typeName": "Date"
-            }
-          }
-        },
-        {
-          "kind": "BooleanExpressionType",
-          "version": "v1",
-          "definition": {
-            "name": "DateBoolExp",
-            "operand": {
-              "scalar": {
-                "type": "Date",
-                "comparisonOperators": [
-                  {
-                    "name": "_eq",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_neq",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_gt",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_gte",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_lt",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_lte",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_in",
-                    "argumentType": "[Date!]!"
-                  },
-                  {
-                    "name": "_nin",
-                    "argumentType": "[Date!]!"
-                  },
-                  {
-                    "name": "_like",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_nlike",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_ilike",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_nilike",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_regex",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_nregex",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_iregex",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "_niregex",
-                    "argumentType": "Date!"
-                  },
-                  {
-                    "name": "starts_with",
-                    "argumentType": "Date!"
-                  }
-                ],
-                "dataConnectorOperatorMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "date",
-                    "operatorMapping": {}
-                  }
-                ]
-              }
-            },
-            "logicalOperators": {
-              "enable": true
-            },
-            "isNull": {
-              "enable": true
-            },
-            "graphql": {
-              "typeName": "DateBoolExp"
-            }
-          }
-        },
-        {
-          "kind": "AggregateExpression",
-          "version": "v1",
-          "definition": {
-            "name": "DateAggregateExp",
-            "operand": {
-              "scalar": {
-                "aggregatedType": "Date",
-                "aggregationFunctions": [
-                  {
-                    "name": "min",
-                    "returnType": "Date!"
-                  },
-                  {
-                    "name": "max",
-                    "returnType": "Date!"
-                  }
-                ],
-                "dataConnectorAggregationFunctionMapping": [
-                  {
-                    "dataConnectorName": "postgres",
-                    "dataConnectorScalarType": "date",
-                    "functionMapping": {
-                      "min": {
-                        "name": "min"
-                      },
-                      "max": {
-                        "name": "max"
-                      },
-                      "count_distinct": {
-                        "name": "count_distinct"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "count": {
-              "enable": true
-            },
-            "countDistinct": {
-              "enable": true
-            },
-            "graphql": {
-              "selectTypeName": "DateAggregateSelection"
-            }
-          }
-        },
-        {
-          "kind": "DataConnectorScalarRepresentation",
-          "version": "v1",
-          "definition": {
-            "dataConnectorName": "postgres",
-            "dataConnectorScalarType": "date",
-            "representation": "Date",
-            "graphql": {
-              "comparisonExpressionTypeName": "dateComparisonExp"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "BpcharOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Bpchar",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "BpcharOrderBy"
-            }
-          }
-        },
-        {
           "kind": "OrderByExpression",
           "version": "v1",
           "definition": {
@@ -141189,161 +141171,17 @@
           "kind": "OrderByExpression",
           "version": "v1",
           "definition": {
-            "name": "JsonbOrderBy",
+            "name": "DateOrderBy",
             "operand": {
               "scalar": {
-                "orderedType": "Jsonb",
+                "orderedType": "Date",
                 "enableOrderByDirections": {
                   "enableAll": true
                 }
               }
             },
             "graphql": {
-              "expressionTypeName": "JsonbOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "UuidOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Uuid",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "UuidOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "Int4OrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Int4",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "Int4OrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "TimestampOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Timestamp",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "TimestampOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "Int8OrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Int8",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "Int8OrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "TimestamptzOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Timestamptz",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "TimestamptzOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "NumericOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Numeric",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "NumericOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "BooleanOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Boolean",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "BooleanOrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "TextOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Text",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "TextOrderBy"
+              "expressionTypeName": "DateOrderBy"
             }
           }
         },
@@ -141369,6 +141207,186 @@
           "kind": "OrderByExpression",
           "version": "v1",
           "definition": {
+            "name": "TimestamptzOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Timestamptz",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "TimestamptzOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "JsonbOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Jsonb",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "JsonbOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "NumericOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Numeric",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "NumericOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "BpcharOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Bpchar",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "BpcharOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "Int8OrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Int8",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "Int8OrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "TimestampOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Timestamp",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "TimestampOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "BooleanOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Boolean",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "BooleanOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "Int4OrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Int4",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "Int4OrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "TextOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Text",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "TextOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
+            "name": "UuidOrderBy",
+            "operand": {
+              "scalar": {
+                "orderedType": "Uuid",
+                "enableOrderByDirections": {
+                  "enableAll": true
+                }
+              }
+            },
+            "graphql": {
+              "expressionTypeName": "UuidOrderBy"
+            }
+          }
+        },
+        {
+          "kind": "OrderByExpression",
+          "version": "v1",
+          "definition": {
             "name": "Int2OrderBy",
             "operand": {
               "scalar": {
@@ -141380,24 +141398,6 @@
             },
             "graphql": {
               "expressionTypeName": "Int2OrderBy"
-            }
-          }
-        },
-        {
-          "kind": "OrderByExpression",
-          "version": "v1",
-          "definition": {
-            "name": "DateOrderBy",
-            "operand": {
-              "scalar": {
-                "orderedType": "Date",
-                "enableOrderByDirections": {
-                  "enableAll": true
-                }
-              }
-            },
-            "graphql": {
-              "expressionTypeName": "DateOrderBy"
             }
           }
         },
