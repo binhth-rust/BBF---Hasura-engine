@@ -1110,7 +1110,17 @@ pub async fn generate_complete_metadata(
         if !fk.constraint_name.contains("_source_base_to_snapshot")
             && !fk.constraint_name.contains("_target_base_to_snapshot")
             && !reverse_rels_created.contains(&pair_key) {
-            let mut simple_rel_name = to_camel_case(from_table);
+            // Always add By{Column} suffix to reverse relationships for clarity
+            let base_name = to_camel_case(from_table);
+            let column_name = to_graphql_type_name(&fk.from_column);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            let mut simple_rel_name = format!("{}By{}", base_name, column_name_pascal);
 
             // Check if reverse relationship name conflicts with existing fields
             if let Some(field_names) = table_column_names.get(to_table) {
@@ -1119,22 +1129,19 @@ pub async fn generate_complete_metadata(
                 }
             }
 
-            // Check for duplicate reverse relationship names and add By{Column} suffix
+            // Check for duplicate reverse relationship names
             let used_reverse_names = used_relationship_names_map
                 .entry(to_table.clone())
                 .or_insert_with(HashSet::new);
 
             if used_reverse_names.contains(&simple_rel_name) {
-                // Add By{Column} suffix for duplicate reverse relationships
-                let column_name = to_graphql_type_name(&fk.from_column);
-                let column_name_pascal = {
-                    let mut chars = column_name.chars();
-                    match chars.next() {
-                        None => String::new(),
-                        Some(first) => first.to_uppercase().chain(chars).collect(),
-                    }
-                };
-                simple_rel_name = format!("{}By{}", simple_rel_name, column_name_pascal);
+                // Add numeric suffix if By{Column} still duplicates
+                let mut counter = 2;
+                let original_name = simple_rel_name.clone();
+                while used_reverse_names.contains(&simple_rel_name) {
+                    simple_rel_name = format!("{}{}", original_name, counter);
+                    counter += 1;
+                }
             }
 
             used_reverse_names.insert(simple_rel_name.clone());
