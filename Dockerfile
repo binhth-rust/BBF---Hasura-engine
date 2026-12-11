@@ -35,6 +35,7 @@ FROM chef AS planner
 COPY .cargo ./.cargo
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY connector ./connector
 
 # Prepare the recipe
 RUN cargo chef prepare --recipe-path recipe.json
@@ -53,6 +54,7 @@ RUN cargo chef cook --release --bin engine --recipe-path recipe.json
 COPY .cargo ./.cargo
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY connector ./connector
 
 # Build the app
 RUN cargo build --release --bin engine
@@ -61,11 +63,16 @@ RUN cargo build --release --bin engine
 # Ship the app in an image with `curl` and very little else
 FROM ubuntu:jammy
 
-# Install `curl` for health checks
+# Install `curl` and `jq` for health checks and JSON parsing
 RUN set -ex; \
     apt-get update; \
-    apt-get install --assume-yes curl
+    apt-get install --assume-yes curl jq
 
 # Install the engine
 COPY --from=builder /app/target/release/engine /usr/local/bin
-ENTRYPOINT ["engine"]
+
+# Copy entrypoint script
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+ENTRYPOINT ["/docker-entrypoint.sh"]
