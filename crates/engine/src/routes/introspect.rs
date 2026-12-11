@@ -1102,7 +1102,9 @@ pub async fn generate_complete_metadata(
         // Reverse relationship: to_table -> from_table (ONE per table pair, not per FK)
         // Skip reverse for base_to_snapshot FKs (self-reference, no reverse needed)
         let pair_key = (from_table.clone(), to_table.clone());
-        if !fk.constraint_name.contains("base_to_snapshot") && !reverse_rels_created.contains(&pair_key) {
+        if !fk.constraint_name.contains("_source_base_to_snapshot")
+            && !fk.constraint_name.contains("_target_base_to_snapshot")
+            && !reverse_rels_created.contains(&pair_key) {
             let mut simple_rel_name = to_camel_case(from_table);
 
             // Check if reverse relationship name conflicts with existing fields
