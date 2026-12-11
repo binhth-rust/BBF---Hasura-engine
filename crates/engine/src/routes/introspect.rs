@@ -1001,6 +1001,11 @@ pub async fn generate_complete_metadata(
         let from_type_name = to_graphql_type_name(from_table);
         let to_type_name = to_graphql_type_name(to_table);
 
+        // Debug: log ALL constraint names to see Base→Snapshot FKs
+        if fk.constraint_name.contains("base") && fk.constraint_name.contains("snapshot") {
+            tracing::info!("🔎 DEBUG FK constraint: {} (from: {}, to: {})", fk.constraint_name, from_table, to_table);
+        }
+
         // Forward relationship: from_table -> to_table (based on column name)
         let mut base_relationship_name = if fk.from_column.ends_with("_id") {
             to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
@@ -1035,14 +1040,14 @@ pub async fn generate_complete_metadata(
         // - snapshot_to_snapshot: no suffix, check conflict like base FKs
         // - snapshot_to_base: has Base suffix, skip conflict check
         // - base_to_snapshot: has table+field name, skip conflict check
-        // - base FKs: check field conflict and add Rel if needed
+        // - base FKs: check field conflict and add {TargetTable}By{relationshipName} format
         let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_base") || fk.constraint_name.contains("base_to_snapshot") {
             // Skip field conflict check (have suffixes)
             base_relationship_name.clone()
         } else if let Some(field_names) = table_column_names.get(from_table) {
-            // For base FKs and snapshot_to_snapshot: check field conflict and add Rel suffix if needed
+            // For base FKs and snapshot_to_snapshot: check field conflict and add {TargetTable}By{relationshipName}
             if field_names.contains(&base_relationship_name) {
-                format!("{}Rel", base_relationship_name)
+                format!("{}By{}", to_type_name.clone(), base_relationship_name)
             } else {
                 base_relationship_name.clone()
             }
