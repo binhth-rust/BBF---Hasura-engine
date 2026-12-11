@@ -1,0 +1,23 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Data directories
+data/
+!data/.gitkeep
+
+# Logs
+*.log
+logs/
+
+# Docker
+.docker
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

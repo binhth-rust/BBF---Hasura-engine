@@ -1,0 +1,38 @@
+# Hasura Engine Deployment - Self-contained Docker Compose
+# Run from this directory: docker compose up
+# Configuration via .env file
+
+version: '3.8'
+
+services:
+  engine:
+    image: ghcr.io/binhth-rust/bbf-hasura-engine:latest
+    container_name: hasura-engine
+    env_file:
+      - .env
+    environment:
+      - METADATA_PATH=app/metadata.json
+      - AUTHN_CONFIG_PATH=app/auth_config.json
+      - PORT=9090
+    ports:
+      - "${ENGINE_PORT:-9090}:9090"
+    extra_hosts:
+      - local.hasura.dev=${LOCALHOST_GATEWAY:-host-gateway}
+    volumes:
+      - ./data/metadata.json:/app/metadata.json
+      - ./data/metadata-output:/app/static/postgres
+      - ./data/queries:/app/queries
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hasura-network
+
+networks:
+  hasura-network:
+    driver: bridge
+
+volumes:
+  metadata-data:
