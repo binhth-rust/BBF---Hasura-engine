@@ -1040,35 +1040,25 @@ pub async fn generate_complete_metadata(
             base_relationship_name.clone()
         };
 
-        // Check for duplicate relationship names and add By{Column} suffix for target table duplicates
+        // Check for duplicate relationship names and add By{Column} suffix for ALL duplicates
         let used_names = used_relationship_names_map
             .entry(from_table.clone())
             .or_insert_with(HashSet::new);
 
         if used_names.contains(&final_relationship_name) {
-            // For snapshot relationships using target table name, add By{Column} suffix
-            if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("snapshot_to_base") {
-                let column_name = to_graphql_type_name(&fk.from_column);
-                let column_name_pascal = {
-                    let mut chars = column_name.chars();
-                    match chars.next() {
-                        None => String::new(),
-                        Some(first) => first.to_uppercase().chain(chars).collect(),
-                    }
-                };
-                final_relationship_name = format!("{}By{}", final_relationship_name, column_name_pascal);
-
-                // If still duplicate, add numeric suffix
-                if used_names.contains(&final_relationship_name) {
-                    let mut counter = 2;
-                    let original_name = final_relationship_name.clone();
-                    while used_names.contains(&final_relationship_name) {
-                        final_relationship_name = format!("{}{}", original_name, counter);
-                        counter += 1;
-                    }
+            // Add By{Column} suffix for ALL duplicate relationships (snapshot, virtual, or base)
+            let column_name = to_graphql_type_name(&fk.from_column);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
                 }
-            } else {
-                // For base FKs, add numeric suffix
+            };
+            final_relationship_name = format!("{}By{}", final_relationship_name, column_name_pascal);
+
+            // If still duplicate after By{Column}, add numeric suffix
+            if used_names.contains(&final_relationship_name) {
                 let mut counter = 2;
                 let original_name = final_relationship_name.clone();
                 while used_names.contains(&final_relationship_name) {
@@ -1082,6 +1072,12 @@ pub async fn generate_complete_metadata(
 
         // Store forward relationship: from_table -> (relationship_name, target_type_name)
         relationship_map
+            .entry(from_table.clone())
+            .or_insert_with(Vec::new)
+            .push((final_relationship_name.clone(), to_type_name.clone()));
+
+        // Also track in actual_relationship_names for Relationship objects generation
+        actual_relationship_names
             .entry(from_table.clone())
             .or_insert_with(Vec::new)
             .push((final_relationship_name, to_type_name.clone()));
@@ -1117,7 +1113,14 @@ pub async fn generate_complete_metadata(
             relationship_map
                 .entry(to_table.clone())
                 .or_insert_with(Vec::new)
+                .push((simple_rel_name.clone(), from_type_name.clone()));
+
+            // Also track in actual_relationship_names for Relationship objects generation
+            actual_relationship_names
+                .entry(to_table.clone())
+                .or_insert_with(Vec::new)
                 .push((simple_rel_name, from_type_name.clone()));
+
             reverse_rels_created.insert(pair_key);
         }
     }
@@ -2558,7 +2561,8 @@ pub async fn generate_complete_metadata(
     let mut reverse_rels_created: HashSet<(String, String)> = HashSet::new();
 
     // Track used relationship names per source table to prevent duplicates
-    let mut used_relationship_names_objects: HashMap<String, HashSet<String>> = HashMap::new();
+    // Reuse the same HashMap from relationship_map generation to maintain consistency
+    // let mut used_relationship_names_objects: HashMap<String, HashSet<String>> = HashMap::new();
 
     // Track actual generated relationship names (after all transformations) for BooleanExpressionType
     let mut actual_relationship_names: HashMap<String, Vec<(String, String)>> = HashMap::new();
@@ -2643,51 +2647,38 @@ pub async fn generate_complete_metadata(
         };
         
         // Check for duplicate relationship names and add By{Column} suffix for target table duplicates
-        let used_names = used_relationship_names_objects
+        // Reuse used_relationship_names_map from earlier to maintain consistency
+        let used_names = used_relationship_names_map
             .entry(fk.from_table.clone())
             .or_insert_with(HashSet::new);
 
         if used_names.contains(&relationship_name) {
-            // For snapshot relationships using target table name, add By{Column} suffix
-            if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("snapshot_to_base") {
-                let column_name = to_graphql_type_name(&fk.from_column);
-                let column_name_pascal = {
-                    let mut chars = column_name.chars();
-                    match chars.next() {
-                        None => String::new(),
-                        Some(first) => first.to_uppercase().chain(chars).collect(),
-                    }
-                };
-                let original_name = relationship_name.clone();
-                relationship_name = format!("{}By{}", relationship_name, column_name_pascal);
-
-                // If still duplicate, add numeric suffix
-                if used_names.contains(&relationship_name) {
-                    let mut counter = 2;
-                    let original_name2 = relationship_name.clone();
-                    while used_names.contains(&relationship_name) {
-                        relationship_name = format!("{}{}", original_name2, counter);
-                        counter += 1;
-                    }
+            // Add By{Column} suffix for ALL duplicate relationships (snapshot, virtual, or base)
+            let column_name = to_graphql_type_name(&fk.from_column);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
                 }
+            };
+            let original_name = relationship_name.clone();
+            relationship_name = format!("{}By{}", relationship_name, column_name_pascal);
 
-                tracing::warn!(
-                    "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
-                    fk.from_table, original_name, relationship_name
-                );
-            } else {
-                // For base FKs, add numeric suffix
+            // If still duplicate after By{Column}, add numeric suffix
+            if used_names.contains(&relationship_name) {
                 let mut counter = 2;
-                let original_name = relationship_name.clone();
+                let original_name2 = relationship_name.clone();
                 while used_names.contains(&relationship_name) {
-                    relationship_name = format!("{}{}", original_name, counter);
+                    relationship_name = format!("{}{}", original_name2, counter);
                     counter += 1;
                 }
-                tracing::warn!(
-                    "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
-                    fk.from_table, original_name, relationship_name
-                );
             }
+
+            tracing::warn!(
+                "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                fk.from_table, original_name, relationship_name
+            );
         }
 
         used_names.insert(relationship_name.clone());
@@ -2743,7 +2734,49 @@ pub async fn generate_complete_metadata(
         // Reverse Relationship: to_table -> from_table (ONE per table pair)
         let pair_key = (fk.from_table.clone(), fk.to_table.clone());
         if !reverse_rels_created.contains(&pair_key) {
-            let simple_rel_name = to_camel_case(&fk.from_table);
+            let mut simple_rel_name = to_camel_case(&fk.from_table);
+
+            // Check for duplicate reverse relationship names using shared HashMap
+            let used_reverse_names = used_relationship_names_map
+                .entry(fk.to_table.clone())
+                .or_insert_with(HashSet::new);
+
+            if used_reverse_names.contains(&simple_rel_name) {
+                // Add By{Column} suffix for duplicates
+                let column_name = to_graphql_type_name(&fk.from_column);
+                let column_name_pascal = {
+                    let mut chars = column_name.chars();
+                    match chars.next() {
+                        None => String::new(),
+                        Some(first) => first.to_uppercase().chain(chars).collect(),
+                    }
+                };
+                let original_name = simple_rel_name.clone();
+                simple_rel_name = format!("{}By{}", simple_rel_name, column_name_pascal);
+
+                // If still duplicate after By{Column}, add numeric suffix
+                if used_reverse_names.contains(&simple_rel_name) {
+                    let mut counter = 2;
+                    let original_name2 = simple_rel_name.clone();
+                    while used_reverse_names.contains(&simple_rel_name) {
+                        simple_rel_name = format!("{}{}", original_name2, counter);
+                        counter += 1;
+                    }
+                }
+
+                tracing::warn!(
+                    "Duplicate reverse relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                    fk.to_table, original_name, simple_rel_name
+                );
+            }
+
+            used_reverse_names.insert(simple_rel_name.clone());
+
+            // Track actual reverse relationship name for BooleanExpressionType
+            actual_relationship_names
+                .entry(fk.to_table.clone())
+                .or_insert_with(Vec::new)
+                .push((simple_rel_name.clone(), from_type_name.clone()));
 
             // Determine relationship type based on FK uniqueness
             let reverse_relationship_type = if is_unique_fk { "Object" } else { "Array" };
