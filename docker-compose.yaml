@@ -1,9 +1,10 @@
 # this Docker Compose file loads only the `bbf-hasura-engine` with environment from .env
-# run it with `docker compose up`, then access GraphiQL at localhost:3000
+# run it with `docker compose up`, then access GraphiQL at localhost:9090
 
 services:
   engine:
     image: ghcr.io/binhth-rust/bbf-hasura-engine:latest
+    container_name: hasura-engine
     env_file:
       - .env
     environment:
@@ -11,10 +12,16 @@ services:
       - AUTHN_CONFIG_PATH=app/auth_config.json
       - PORT=9090
     ports:
-      - 3280:9090
+      - "9090:9090"
     extra_hosts:
       - local.hasura.dev=${LOCALHOST_GATEWAY:-host-gateway}
     volumes:
       - ./static/auth/auth_config_v3.json:/app/auth_config.json
       - ./static/empty-metadata.json:/app/metadata.json
       - ./crates/open-dds/examples/reference.json:/app/crates/open-dds/examples/reference.json
+    networks:
+      - hasura-network
+
+networks:
+  hasura-network:
+    driver: bridge
