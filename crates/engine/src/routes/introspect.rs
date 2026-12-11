@@ -1119,18 +1119,22 @@ pub async fn generate_complete_metadata(
                 }
             }
 
-            // Check for duplicate reverse relationship names
+            // Check for duplicate reverse relationship names and add By{Column} suffix
             let used_reverse_names = used_relationship_names_map
                 .entry(to_table.clone())
                 .or_insert_with(HashSet::new);
 
             if used_reverse_names.contains(&simple_rel_name) {
-                let mut counter = 2;
-                let original_name = simple_rel_name.clone();
-                while used_reverse_names.contains(&simple_rel_name) {
-                    simple_rel_name = format!("{}{}", original_name, counter);
-                    counter += 1;
-                }
+                // Add By{Column} suffix for duplicate reverse relationships
+                let column_name = to_graphql_type_name(&fk.from_column);
+                let column_name_pascal = {
+                    let mut chars = column_name.chars();
+                    match chars.next() {
+                        None => String::new(),
+                        Some(first) => first.to_uppercase().chain(chars).collect(),
+                    }
+                };
+                simple_rel_name = format!("{}By{}", simple_rel_name, column_name_pascal);
             }
 
             used_reverse_names.insert(simple_rel_name.clone());
