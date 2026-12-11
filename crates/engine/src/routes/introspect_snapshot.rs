@@ -75,21 +75,25 @@ pub fn augment_with_snapshot_relationships(
             snapshot_from, base_fk.from_column, base_fk.to_table, base_fk.to_column
         );
 
-        // 3. Virtual FK: Base → Snapshot (reverse relationship, array)
-        // This is a virtual reverse relationship from base table to its snapshot
-        result.push(ForeignKeyRelationship {
-            from_table: base_fk.to_table.clone(),
-            from_column: base_fk.to_column.clone(),
-            to_table: snapshot_from.clone(),
-            to_column: base_fk.from_column.clone(),
-            constraint_name: format!("{}_base_to_snapshot", base_fk.constraint_name),
-        });
-        snapshot_rels_added += 1;
+        // 3. Virtual FK: Base → Snapshot (self-reference for target table)
+        // Target base table → Target snapshot table (for symmetric pair)
+        // e.g., DM_PhuongXa → DM_PhuongXa_Snapshot
+        let target_snapshot = format!("{}_Snapshot", base_fk.to_table);
+        if table_set.contains(&target_snapshot) {
+            result.push(ForeignKeyRelationship {
+                from_table: base_fk.to_table.clone(),
+                from_column: base_fk.to_column.clone(),
+                to_table: target_snapshot.clone(),
+                to_column: base_fk.to_column.clone(),
+                constraint_name: format!("{}_target_base_to_snapshot", base_fk.constraint_name),
+            });
+            snapshot_rels_added += 1;
 
-        tracing::info!(
-            "   ✓ Base→Snapshot: {} ({}) → {} ({})",
-            base_fk.to_table, base_fk.to_column, snapshot_from, base_fk.from_column
-        );
+            tracing::info!(
+                "   ✓ TargetBase→TargetSnapshot: {} ({}) → {} ({})",
+                base_fk.to_table, base_fk.to_column, target_snapshot, base_fk.to_column
+            );
+        }
     }
 
     tracing::info!(
