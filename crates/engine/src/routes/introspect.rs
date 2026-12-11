@@ -2585,139 +2585,144 @@ pub async fn generate_complete_metadata(
     // Note: used_relationship_names_map from loop 1 is reused here - do not redeclare
     // Note: actual_relationship_names already populated by loop 1 above - reuse it here
 
-    // Track which relationships have been generated to avoid duplicates
-    // Key: (source_type, relationship_name) to ensure uniqueness per source type
-    let mut generated_relationships: HashSet<(String, String)> = HashSet::new();
-
+    // Build mapping from relationship name to FK details for object generation
+    // This allows us to generate Relationship objects from actual_relationship_names (unique names)
+    let mut rel_name_to_fk: HashMap<(String, String), &ForeignKeyRelationship> = HashMap::new();
     for fk in &foreign_keys {
-        // Only generate relationships for tables we're processing
-        if !table_names.contains(&fk.from_table) || !table_names.contains(&fk.to_table) {
-            if fk.from_table.contains("Snapshot") && fk.constraint_name.contains("snapshot_to_base") {
-                tracing::warn!(
-                    "⚠️  SKIPPED Snapshot→Base FK: {} → {} (from_in_set: {}, to_in_set: {})",
-                    fk.from_table, fk.to_table,
-                    table_names.contains(&fk.from_table),
-                    table_names.contains(&fk.to_table)
-                );
-            }
-            continue;
-        }
-
-        let from_type_name = to_graphql_type_name(&fk.from_table);
-        let to_type_name = to_graphql_type_name(&fk.to_table);
-
-        // Check if the foreign key column is unique (determines one-to-one vs many-to-one)
-        let is_unique_fk = unique_columns
-            .get(&fk.from_table)
-            .map(|cols| cols.contains(&fk.from_column))
-            .unwrap_or(false);
-
-        // Lookup relationship name from loop 1 instead of recalculating
         let fk_key = (fk.from_table.clone(), fk.to_table.clone(), fk.from_column.clone(), fk.to_column.clone());
-        let (relationship_name, _reverse_name_opt) = fk_to_relationship_name
-            .get(&fk_key)
-            .expect(&format!("FK ({}, {}, {}, {}) should have been processed in loop 1",
-                fk.from_table, fk.to_table, fk.from_column, fk.to_column));
-
-        tracing::debug!("Loop 2: Creating forward rel '{}' for FK ({} → {})",
-            relationship_name, fk.from_table, fk.to_table);
-
-        // Check if this relationship has already been generated
-        let rel_key = (from_type_name.clone(), relationship_name.clone());
-        if generated_relationships.contains(&rel_key) {
-            tracing::debug!("⏭️  Skipping duplicate forward relationship '{}' for type '{}'",
-                relationship_name, from_type_name);
-            continue; // Skip both forward AND reverse for this FK
+        if let Some((rel_name, _)) = fk_to_relationship_name.get(&fk_key) {
+            let key = (fk.from_table.clone(), rel_name.clone());
+            // Store the FIRST FK that created this relationship name
+            rel_name_to_fk.entry(key).or_insert(fk);
         }
-        generated_relationships.insert(rel_key);
+    }
 
-        // Forward Relationship (many-to-one or one-to-one): from_table -> to_table
-        objects.push(json!({
-            "kind": "Relationship",
-            "version": "v1",
-            "definition": {
-                "name": relationship_name,
-                "sourceType": from_type_name.clone(),
-                "target": {
-                    "model": {
-                        "name": to_type_name.clone(),
-                        "relationshipType": "Object"
-                    }
-                },
-                "mapping": [
-                    {
-                        "source": {
-                            "fieldPath": [
-                                {
-                                    "fieldName": to_camel_case(&fk.from_column)
-                                }
-                            ]
-                        },
-                        "target": {
-                            "modelField": [
-                                {
-                                    "fieldName": to_camel_case(&fk.to_column)
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-        }));
-        relationship_count += 1;
-
-        if fk.constraint_name.contains("snapshot_to_base") {
-            tracing::info!(
-                "   📝 Generated Snapshot→Base Relationship: {} (sourceType: {}) → {} (target: {})",
-                relationship_name, from_type_name, relationship_name, to_type_name
-            );
+    // Build mapping for reverse relationships
+    let mut reverse_rel_name_to_fk: HashMap<(String, String), &ForeignKeyRelationship> = HashMap::new();
+    for fk in &foreign_keys {
+        let fk_key = (fk.from_table.clone(), fk.to_table.clone(), fk.from_column.clone(), fk.to_column.clone());
+        if let Some((_, Some(reverse_name))) = fk_to_relationship_name.get(&fk_key) {
+            let key = (fk.to_table.clone(), reverse_name.clone());
+            reverse_rel_name_to_fk.entry(key).or_insert(fk);
         }
+    }
 
-        // Reverse Relationship: to_table -> from_table (ONE per table pair)
-        let pair_key = (fk.from_table.clone(), fk.to_table.clone());
-        if !reverse_rels_created.contains(&pair_key) {
-            // Lookup reverse relationship name from loop 1
-            let fk_key = (fk.from_table.clone(), fk.to_table.clone(), fk.from_column.clone(), fk.to_column.clone());
-            if let Some((_, Some(simple_rel_name))) = fk_to_relationship_name.get(&fk_key) {
-                let simple_rel_name = simple_rel_name.clone();
-
-            // Determine relationship type based on FK uniqueness
-            let reverse_relationship_type = if is_unique_fk { "Object" } else { "Array" };
-
-            objects.push(json!({
-                "kind": "Relationship",
-                "version": "v1",
-                "definition": {
-                    "name": simple_rel_name,
-                    "sourceType": to_type_name,
-                    "target": {
-                        "model": {
-                            "name": from_type_name,
-                            "relationshipType": reverse_relationship_type
-                        }
-                    },
-                    "mapping": [
-                        {
-                            "source": {
-                                "fieldPath": [
-                                    {
-                                        "fieldName": to_camel_case(&fk.to_column)
-                                    }
-                                ]
-                            },
-                            "target": {
-                                "modelField": [
-                                    {
-                                        "fieldName": to_camel_case(&fk.from_column)
-                                    }
-                                ]
-                            }
-                        }
-                    ]
+    // Check if the foreign key column is unique for each table (for reverse relationship type)
+    let unique_columns_for_reverse: HashMap<String, HashSet<String>> = filtered_tables.iter()
+        .map(|(table_name, table_info)| {
+            let mut unique_cols = HashSet::new();
+            for (_, constraint) in &table_info.uniqueness_constraints.0 {
+                if constraint.0.len() == 1 {
+                    if let Some(col_name) = constraint.0.first() {
+                        unique_cols.insert(col_name.as_str().to_string());
+                    }
                 }
-            }));
-            relationship_count += 1;
-            reverse_rels_created.insert(pair_key);
+            }
+            (table_name.as_str().to_string(), unique_cols)
+        })
+        .collect();
+
+    // Generate Relationship objects from actual_relationship_names (unique names from loop 1)
+    for (source_table, relationships) in &actual_relationship_names {
+        let source_type_name = to_graphql_type_name(source_table);
+
+        for (relationship_name, target_type_name) in relationships {
+            // Lookup FK details from mapping
+            let key = (source_table.clone(), relationship_name.clone());
+            let fk_opt = rel_name_to_fk.get(&key).or_else(|| reverse_rel_name_to_fk.get(&key));
+
+            if let Some(fk) = fk_opt {
+                // Determine if this is a forward or reverse relationship
+                let is_forward = fk.from_table == *source_table;
+
+                if is_forward {
+                    // Forward Relationship: source_table -> target_table
+                    objects.push(json!({
+                        "kind": "Relationship",
+                        "version": "v1",
+                        "definition": {
+                            "name": relationship_name,
+                            "sourceType": source_type_name.clone(),
+                            "target": {
+                                "model": {
+                                    "name": target_type_name.clone(),
+                                    "relationshipType": "Object"
+                                }
+                            },
+                            "mapping": [
+                                {
+                                    "source": {
+                                        "fieldPath": [
+                                            {
+                                                "fieldName": to_camel_case(&fk.from_column)
+                                            }
+                                        ]
+                                    },
+                                    "target": {
+                                        "modelField": [
+                                            {
+                                                "fieldName": to_camel_case(&fk.to_column)
+                                            }
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }));
+
+                    if fk.constraint_name.contains("snapshot_to_base") {
+                        tracing::info!(
+                            "   📝 Generated Snapshot→Base Relationship: {} (sourceType: {}) → {} (target: {})",
+                            relationship_name, source_type_name, relationship_name, target_type_name
+                        );
+                    }
+                } else {
+                    // Reverse Relationship: target_table -> source_table
+                    let is_unique_fk = unique_columns_for_reverse
+                        .get(&fk.from_table)
+                        .map(|cols| cols.contains(&fk.from_column))
+                        .unwrap_or(false);
+                    let reverse_relationship_type = if is_unique_fk { "Object" } else { "Array" };
+
+                    objects.push(json!({
+                        "kind": "Relationship",
+                        "version": "v1",
+                        "definition": {
+                            "name": relationship_name,
+                            "sourceType": source_type_name.clone(),
+                            "target": {
+                                "model": {
+                                    "name": target_type_name.clone(),
+                                    "relationshipType": reverse_relationship_type
+                                }
+                            },
+                            "mapping": [
+                                {
+                                    "source": {
+                                        "fieldPath": [
+                                            {
+                                                "fieldName": to_camel_case(&fk.to_column)
+                                            }
+                                        ]
+                                    },
+                                    "target": {
+                                        "modelField": [
+                                            {
+                                                "fieldName": to_camel_case(&fk.from_column)
+                                            }
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }));
+                }
+                relationship_count += 1;
+            } else {
+                tracing::warn!(
+                    "⚠️  No FK found for relationship '{}' on table '{}' -> skipping object generation",
+                    relationship_name, source_table
+                );
             }
         }
     }
