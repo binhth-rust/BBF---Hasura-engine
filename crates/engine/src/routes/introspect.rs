@@ -1020,13 +1020,15 @@ pub async fn generate_complete_metadata(
         } else if fk.constraint_name.contains("snapshot_to_base") {
             let target_table_name = to_graphql_type_name(&fk.to_table);
             base_relationship_name = target_table_name;
-        } else if fk.constraint_name.contains("base_to_snapshot") {
+        } else if fk.constraint_name.contains("_source_base_to_snapshot") || fk.constraint_name.contains("_target_base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
             let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
             let field_name = to_graphql_type_name(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
+            tracing::info!("🔍 Base→Snapshot FK: {} → {} (constraint: {}, name: {})",
+                from_table, to_table, fk.constraint_name, base_relationship_name);
         }
 
         // Check field conflict based on relationship type:
@@ -1098,8 +1100,9 @@ pub async fn generate_complete_metadata(
         fk_to_relationship_name.insert(fk_key.clone(), (final_relationship_name, None));
 
         // Reverse relationship: to_table -> from_table (ONE per table pair, not per FK)
+        // Skip reverse for base_to_snapshot FKs (self-reference, no reverse needed)
         let pair_key = (from_table.clone(), to_table.clone());
-        if !reverse_rels_created.contains(&pair_key) {
+        if !fk.constraint_name.contains("base_to_snapshot") && !reverse_rels_created.contains(&pair_key) {
             let mut simple_rel_name = to_camel_case(from_table);
 
             // Check if reverse relationship name conflicts with existing fields
