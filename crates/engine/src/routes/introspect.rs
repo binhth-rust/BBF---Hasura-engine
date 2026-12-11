@@ -1001,6 +1001,11 @@ pub async fn generate_complete_metadata(
         let from_type_name = to_graphql_type_name(from_table);
         let to_type_name = to_graphql_type_name(to_table);
 
+        // Debug: log ALL constraint names to see Base→Snapshot FKs
+        if fk.constraint_name.contains("base") && fk.constraint_name.contains("snapshot") {
+            tracing::info!("🔎 DEBUG FK constraint: {} (from: {}, to: {})", fk.constraint_name, from_table, to_table);
+        }
+
         // Forward relationship: from_table -> to_table (based on column name)
         let mut base_relationship_name = if fk.from_column.ends_with("_id") {
             to_camel_case(&fk.from_column[..fk.from_column.len() - 3])
@@ -1010,16 +1015,66 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: naming uses target table name
-        // Snapshot→Base: {targetTable} (e.g., cdbvnKchtdbDmPhuongXa)
-        // Snapshot→Snapshot: {targetTable}Snapshot (e.g., cdbvnKchtdbDmPhuongXaSnapshot)
+        // For snapshot virtual relationships: add By{Column} suffix for clarity
+        // Snapshot→Snapshot: {targetTable}SnapshotBy{Column}
+        // Snapshot→Base: {targetTable}By{Column}
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
+            // Strip table prefix from column name
+            let column_name_stripped = {
+                let col = &fk.from_column;
+                let table_parts: Vec<&str> = fk.to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                } else {
+                    fk.to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                };
+
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
             let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
-            base_relationship_name = format!("{}Snapshot", target_table_name);
+            let column_name = to_graphql_type_name(column_name_stripped);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            base_relationship_name = format!("{}SnapshotBy{}", target_table_name, column_name_pascal);
         } else if fk.constraint_name.contains("snapshot_to_base") {
+            // Strip table prefix from column name
+            let column_name_stripped = {
+                let col = &fk.from_column;
+                let table_parts: Vec<&str> = fk.to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    table_parts[2..].join("_")
+                } else {
+                    fk.to_table.to_string()
+                };
+
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
             let target_table_name = to_graphql_type_name(&fk.to_table);
-            base_relationship_name = target_table_name;
+            let column_name = to_graphql_type_name(column_name_stripped);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            base_relationship_name = format!("{}By{}", target_table_name, column_name_pascal);
         } else if fk.constraint_name.contains("_source_base_to_snapshot") || fk.constraint_name.contains("_target_base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
@@ -1035,14 +1090,14 @@ pub async fn generate_complete_metadata(
         // - snapshot_to_snapshot: no suffix, check conflict like base FKs
         // - snapshot_to_base: has Base suffix, skip conflict check
         // - base_to_snapshot: has table+field name, skip conflict check
-        // - base FKs: check field conflict and add Rel if needed
+        // - base FKs: check field conflict and add {TargetTable}By{relationshipName} format
         let mut final_relationship_name = if fk.constraint_name.contains("snapshot_to_base") || fk.constraint_name.contains("base_to_snapshot") {
             // Skip field conflict check (have suffixes)
             base_relationship_name.clone()
         } else if let Some(field_names) = table_column_names.get(from_table) {
-            // For base FKs and snapshot_to_snapshot: check field conflict and add Rel suffix if needed
+            // For base FKs and snapshot_to_snapshot: check field conflict and add {TargetTable}By{relationshipName}
             if field_names.contains(&base_relationship_name) {
-                format!("{}Rel", base_relationship_name)
+                format!("{}By{}", to_type_name.clone(), base_relationship_name)
             } else {
                 base_relationship_name.clone()
             }
@@ -1105,7 +1160,41 @@ pub async fn generate_complete_metadata(
         if !fk.constraint_name.contains("_source_base_to_snapshot")
             && !fk.constraint_name.contains("_target_base_to_snapshot")
             && !reverse_rels_created.contains(&pair_key) {
-            let mut simple_rel_name = to_camel_case(from_table);
+            // Always add By{Column} suffix to reverse relationships for clarity
+            let base_name = to_camel_case(from_table);
+
+            // Strip target table prefix from column name
+            // Column examples: DLC_BenPha_idBanGhi, dlc_ben_pha_id_ban_ghi
+            // Table: cdbvn_kchtdb_DLC_BenPha -> extract DLC_BenPha as prefix
+            let column_name_stripped = {
+                let col = &fk.from_column;
+
+                // Extract shortened table name (remove database prefix)
+                let table_parts: Vec<&str> = to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    // Skip first 2 parts (cdbvn, kchtdb), keep rest as-is (preserve case)
+                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                } else {
+                    to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                };
+
+                // Try matching with trailing underscore
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
+            let column_name = to_graphql_type_name(column_name_stripped);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            let mut simple_rel_name = format!("{}By{}", base_name, column_name_pascal);
 
             // Check if reverse relationship name conflicts with existing fields
             if let Some(field_names) = table_column_names.get(to_table) {
@@ -1120,6 +1209,7 @@ pub async fn generate_complete_metadata(
                 .or_insert_with(HashSet::new);
 
             if used_reverse_names.contains(&simple_rel_name) {
+                // Add numeric suffix if By{Column} still duplicates
                 let mut counter = 2;
                 let original_name = simple_rel_name.clone();
                 while used_reverse_names.contains(&simple_rel_name) {
