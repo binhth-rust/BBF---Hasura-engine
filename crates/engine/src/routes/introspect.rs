@@ -2642,23 +2642,52 @@ pub async fn generate_complete_metadata(
             }
         };
         
-        // Check for duplicate relationship names and add numeric suffix if needed
+        // Check for duplicate relationship names and add By{Column} suffix for target table duplicates
         let used_names = used_relationship_names_objects
             .entry(fk.from_table.clone())
             .or_insert_with(HashSet::new);
-        
+
         if used_names.contains(&relationship_name) {
-            // Relationship name already exists, add numeric suffix
-            let mut counter = 2;
-            let original_name = relationship_name.clone();
-            while used_names.contains(&relationship_name) {
-                relationship_name = format!("{}{}", original_name, counter);
-                counter += 1;
+            // For snapshot relationships using target table name, add By{Column} suffix
+            if fk.constraint_name.contains("snapshot_to_snapshot") || fk.constraint_name.contains("snapshot_to_base") {
+                let column_name = to_graphql_type_name(&fk.from_column);
+                let column_name_pascal = {
+                    let mut chars = column_name.chars();
+                    match chars.next() {
+                        None => String::new(),
+                        Some(first) => first.to_uppercase().chain(chars).collect(),
+                    }
+                };
+                let original_name = relationship_name.clone();
+                relationship_name = format!("{}By{}", relationship_name, column_name_pascal);
+
+                // If still duplicate, add numeric suffix
+                if used_names.contains(&relationship_name) {
+                    let mut counter = 2;
+                    let original_name2 = relationship_name.clone();
+                    while used_names.contains(&relationship_name) {
+                        relationship_name = format!("{}{}", original_name2, counter);
+                        counter += 1;
+                    }
+                }
+
+                tracing::warn!(
+                    "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                    fk.from_table, original_name, relationship_name
+                );
+            } else {
+                // For base FKs, add numeric suffix
+                let mut counter = 2;
+                let original_name = relationship_name.clone();
+                while used_names.contains(&relationship_name) {
+                    relationship_name = format!("{}{}", original_name, counter);
+                    counter += 1;
+                }
+                tracing::warn!(
+                    "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
+                    fk.from_table, original_name, relationship_name
+                );
             }
-            tracing::warn!(
-                "Duplicate relationship name detected for table '{}': '{}' -> renamed to '{}'",
-                fk.from_table, original_name, relationship_name
-            );
         }
 
         used_names.insert(relationship_name.clone());
