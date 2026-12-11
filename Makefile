@@ -1,4 +1,4 @@
-.PHONY: help build clean dev-query dev-mutation-insert dev-mutation-update dev-mutation-delete dev-subscription dev-relationships test-all
+.PHONY: help build clean dev-query dev-mutation-insert dev-mutation-update dev-mutation-delete dev-subscription dev-relationships test-all github-build docker-up-with-introspect docker-down docker-logs docker-restart
 
 # Load .env file if it exists
 -include .env
@@ -10,6 +10,13 @@ GREEN := \033[0;32m
 YELLOW := \033[1;33m
 RED := \033[0;31m
 NC := \033[0m # No Color
+
+# GitHub Container Registry configuration
+GHCR_REGISTRY := ghcr.io
+GITHUB_OWNER ?= binhth-rust
+IMAGE_NAME := bbf-hasura-engine
+IMAGE_TAG := latest
+GHCR_IMAGE := $(GHCR_REGISTRY)/$(GITHUB_OWNER)/$(IMAGE_NAME):$(IMAGE_TAG)
 
 # Configuration - override these with environment variables or .env file
 # Priority: command-line > .env file > defaults
@@ -26,7 +33,7 @@ POSTGRES_URI := postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HO
 
 ENGINE_PORT ?= 3007
 GRAPHQL_PORT ?= 9090
-OUTPUT_DIR := ./static/metadata_generated
+OUTPUT_DIR := ./static/postgres
 METADATA_PATH := $(OUTPUT_DIR)/metadata.json
 
 # Build engine
@@ -37,6 +44,16 @@ build:
 	@cargo build --release --bin engine
 	@echo ""
 	@echo "$(GREEN)✅ Build complete: target/release/engine$(NC)"
+
+# Build and push Docker image to GitHub Container Registry
+github-build:
+	@echo "$(BLUE)════════════════════════════════════════════════════════════$(NC)"
+	@echo "$(BLUE)🔨 Building and pushing Docker image to $(GHCR_IMAGE)...$(NC)"
+	@echo "$(BLUE)════════════════════════════════════════════════════════════$(NC)"
+	@docker build -t $(GHCR_IMAGE) .
+	@docker push $(GHCR_IMAGE)
+	@echo ""
+	@echo "$(GREEN)✅ Successfully pushed to $(GHCR_IMAGE)$(NC)"
 
 # Clean all
 clean:
@@ -148,3 +165,63 @@ dev-inmemory:
 		echo ""; \
 		wait $$ENGINE_PID || true \
 	'
+
+
+# ═══════════════════════════════════════════════════════════
+# Docker Compose with Auto-Introspection
+# ═══════════════════════════════════════════════════════════
+
+# Start Docker Compose and automatically run introspection
+docker-up-with-introspect:
+	@echo "$(BLUE)════════════════════════════════════════════════════════════$(NC)"
+	@echo "$(BLUE)🐳 Starting Docker Compose with auto-introspection${NC}"
+	@echo "$(BLUE)════════════════════════════════════════════════════════════$(NC)"
+	@echo ""
+	@echo "$(YELLOW)Step 1: Starting Docker Compose...$(NC)"
+	@docker compose up -d
+	@echo "  $(GREEN)✓ Docker Compose started${NC}"
+	@echo ""
+	@echo "$(YELLOW)Step 2: Waiting for engine to be ready...$(NC)"
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		if curl -s http://localhost:$(GRAPHQL_PORT)/health > /dev/null 2>&1; then \
+			echo "  $(GREEN)✓ Engine is ready${NC}"; \
+			break; \
+		fi; \
+		echo "  Attempt $$i/10..."; \
+		sleep 1; \
+	done
+	@echo ""
+	@echo "$(YELLOW)Step 3: Running database introspection...$(NC)"
+	@./introspect-database.sh "$(POSTGRES_URI)" "$(OUTPUT_DIR)" "$(GRAPHQL_PORT)" || echo "$(YELLOW)Note: Database introspection optional$(NC)"
+	@echo ""
+	@echo "$(YELLOW)Step 4: Running native query introspection...$(NC)"
+	@./introspect-native-queries.sh "./queries" "$(GRAPHQL_PORT)" || echo "$(YELLOW)Note: Native queries optional$(NC)"
+	@echo ""
+	@echo "$(GREEN)════════════════════════════════════════════════════════════$(NC)"
+	@echo "$(GREEN)✅ ENGINE READY WITH METADATA${NC}"
+	@echo "$(GREEN)════════════════════════════════════════════════════════════$(NC)"
+	@echo ""
+	@echo "Summary:"
+	@echo "  • GraphQL endpoint: http://localhost:$(GRAPHQL_PORT)/graphql"
+	@echo "  • Database: $(POSTGRES_DB)"
+	@echo "  • Connection: $(POSTGRES_HOST):$(POSTGRES_PORT)"
+	@echo "  • Metadata output: $(OUTPUT_DIR)/metadata.json"
+	@echo ""
+	@echo "$(YELLOW)View logs: docker compose logs -f$(NC)"
+	@echo "$(YELLOW)Stop: docker compose down$(NC)"
+
+# Stop Docker Compose
+docker-down:
+	@echo "$(YELLOW)🛑 Stopping Docker Compose...$(NC)"
+	@docker compose down
+	@echo "$(GREEN)✅ Docker Compose stopped$(NC)"
+
+# View Docker Compose logs
+docker-logs:
+	@docker compose logs -f engine
+
+# Restart Docker Compose with introspection
+docker-restart:
+	@echo "$(YELLOW)🔄 Restarting Docker Compose...$(NC)"
+	@docker compose down
+	@make docker-up-with-introspect

@@ -1002,14 +1002,16 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: naming based on direction
-        // Snapshot→Snapshot (outgoing): no suffix, same as base FK
-        // Snapshot→Base (outgoing): {field}RelBase
+        // For snapshot virtual relationships: naming uses target table type name
+        // Snapshot→Base: {targetTable} (e.g., cdbvnKchtdbDmPhuongXa)
+        // Snapshot→Snapshot: {targetTable}Snapshot (e.g., cdbvnKchtdbDmPhuongXaSnapshot)
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            // Keep base_relationship_name as-is for Snapshot→Snapshot
+            let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
+            base_relationship_name = format!("{}Snapshot", target_table_name);
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            base_relationship_name = format!("{}RelBase", base_relationship_name);
+            let target_table_name = to_graphql_type_name(&fk.to_table);
+            base_relationship_name = target_table_name;
         } else if fk.constraint_name.contains("base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
@@ -2572,14 +2574,16 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: naming based on direction
-        // Snapshot→Snapshot (outgoing): no suffix, same as base FK
-        // Snapshot→Base (outgoing): {field}RelBase
+        // For snapshot virtual relationships: naming uses target table type name
+        // Snapshot→Base: {targetTable} (e.g., cdbvnKchtdbDmPhuongXa)
+        // Snapshot→Snapshot: {targetTable}Snapshot (e.g., cdbvnKchtdbDmPhuongXaSnapshot)
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
-            // Keep base_relationship_name as-is for Snapshot→Snapshot
+            let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
+            base_relationship_name = format!("{}Snapshot", target_table_name);
         } else if fk.constraint_name.contains("snapshot_to_base") {
-            base_relationship_name = format!("{}RelBase", base_relationship_name);
+            let target_table_name = to_graphql_type_name(&fk.to_table);
+            base_relationship_name = target_table_name;
         } else if fk.constraint_name.contains("base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
