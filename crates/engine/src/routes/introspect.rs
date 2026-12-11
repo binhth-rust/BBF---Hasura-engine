@@ -1015,16 +1015,66 @@ pub async fn generate_complete_metadata(
             to_camel_case(&fk.from_column)
         };
 
-        // For snapshot virtual relationships: naming uses target table name
-        // Snapshot→Base: {targetTable} (e.g., cdbvnKchtdbDmPhuongXa)
-        // Snapshot→Snapshot: {targetTable}Snapshot (e.g., cdbvnKchtdbDmPhuongXaSnapshot)
+        // For snapshot virtual relationships: add By{Column} suffix for clarity
+        // Snapshot→Snapshot: {targetTable}SnapshotBy{Column}
+        // Snapshot→Base: {targetTable}By{Column}
         // Base→Snapshot (incoming array): {snapshotTable}SnapshotsBy{Field}
         if fk.constraint_name.contains("snapshot_to_snapshot") {
+            // Strip table prefix from column name
+            let column_name_stripped = {
+                let col = &fk.from_column;
+                let table_parts: Vec<&str> = fk.to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                } else {
+                    fk.to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                };
+
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
             let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
-            base_relationship_name = format!("{}Snapshot", target_table_name);
+            let column_name = to_graphql_type_name(column_name_stripped);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            base_relationship_name = format!("{}SnapshotBy{}", target_table_name, column_name_pascal);
         } else if fk.constraint_name.contains("snapshot_to_base") {
+            // Strip table prefix from column name
+            let column_name_stripped = {
+                let col = &fk.from_column;
+                let table_parts: Vec<&str> = fk.to_table.split('_').collect();
+                let shortened_table = if table_parts.len() >= 3 {
+                    table_parts[2..].join("_")
+                } else {
+                    fk.to_table.to_string()
+                };
+
+                if col.starts_with(&format!("{}_", shortened_table)) {
+                    &col[shortened_table.len() + 1..]
+                } else {
+                    col
+                }
+            };
+
             let target_table_name = to_graphql_type_name(&fk.to_table);
-            base_relationship_name = target_table_name;
+            let column_name = to_graphql_type_name(column_name_stripped);
+            let column_name_pascal = {
+                let mut chars = column_name.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            };
+            base_relationship_name = format!("{}By{}", target_table_name, column_name_pascal);
         } else if fk.constraint_name.contains("_source_base_to_snapshot") || fk.constraint_name.contains("_target_base_to_snapshot") {
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
