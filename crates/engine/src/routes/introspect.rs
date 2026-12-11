@@ -2599,6 +2599,18 @@ pub async fn generate_complete_metadata(
             let key = (fk.from_table.clone(), rel_name.clone());
             // Store the FIRST FK that created this relationship name
             rel_name_to_fk.entry(key).or_insert(fk);
+
+            // Debug: log Base→Snapshot FK mapping
+            if fk.constraint_name.contains("_source_base_to_snapshot") || fk.constraint_name.contains("_target_base_to_snapshot") {
+                tracing::info!("🗂️  rel_name_to_fk entry: ({}, {}) -> FK({}→{}, constraint: {})",
+                    fk.from_table, rel_name, fk.from_table, fk.to_table, fk.constraint_name);
+            }
+        } else {
+            // Debug: FK not in fk_to_relationship_name HashMap
+            if fk.constraint_name.contains("_source_base_to_snapshot") || fk.constraint_name.contains("_target_base_to_snapshot") {
+                tracing::warn!("⚠️  Base→Snapshot FK NOT in fk_to_relationship_name: {}→{} (constraint: {})",
+                    fk.from_table, fk.to_table, fk.constraint_name);
+            }
         }
     }
 
