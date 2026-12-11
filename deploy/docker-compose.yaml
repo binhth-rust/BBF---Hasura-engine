@@ -19,8 +19,8 @@ services:
     extra_hosts:
       - local.hasura.dev=${LOCALHOST_GATEWAY:-host-gateway}
     volumes:
-      - ./data/metadata.json:/app/metadata.json
-      - ./data/metadata-output:/app/static/postgres
+      - ./data/auth_config_v3.json:/app/auth_config.json
+      - ./data/empty-metadata.json:/app/metadata.json
       - ./data/queries:/app/queries
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9090/health"]

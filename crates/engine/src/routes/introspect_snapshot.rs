@@ -42,14 +42,14 @@ pub fn augment_with_snapshot_relationships(
 
     for base_fk in &base_fks {
         // Check if from_table has a snapshot version
-        let snapshot_from = format!("{}_Snapshot", base_fk.from_table);
+        let snapshot_from = format!("{}Snap", base_fk.from_table);
 
         if !table_set.contains(&snapshot_from) {
             continue; // No snapshot for this table
         }
 
         // 1. Virtual FK: Snapshot → Snapshot of target (always create, assume target exists)
-        let snapshot_to = format!("{}_Snapshot", base_fk.to_table);
+        let snapshot_to = format!("{}Snap", base_fk.to_table);
         result.push(ForeignKeyRelationship {
             from_table: snapshot_from.clone(),
             from_column: base_fk.from_column.clone(),

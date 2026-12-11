@@ -898,8 +898,8 @@ pub async fn generate_complete_metadata(
                 }
 
                 // Also allow snapshot tables if their base table is allowed
-                if full_name.ends_with("_Snapshot") {
-                    let base_table = full_name.trim_end_matches("_Snapshot");
+                if full_name.ends_with("Snap") {
+                    let base_table = full_name.trim_end_matches("Snap");
                     if allowed_set.contains(base_table) {
                         return true;
                     }
@@ -938,7 +938,7 @@ pub async fn generate_complete_metadata(
     let all_table_names: Vec<String> = filtered_tables.keys().map(|k| k.as_str().to_string()).collect();
 
     tracing::info!("📸 Checking for snapshot tables...");
-    let snapshot_count = all_table_names.iter().filter(|t| t.ends_with("_Snapshot")).count();
+    let snapshot_count = all_table_names.iter().filter(|t| t.ends_with("Snap")).count();
     tracing::info!("   Found {} snapshot tables out of {} total tables", snapshot_count, all_table_names.len());
 
     // Augment base FK relationships with virtual snapshot relationships (X2 multiplier)
@@ -1025,9 +1025,9 @@ pub async fn generate_complete_metadata(
                 let col = &fk.from_column;
                 let table_parts: Vec<&str> = fk.to_table.split('_').collect();
                 let shortened_table = if table_parts.len() >= 3 {
-                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                    table_parts[2..].join("_").replace("Snap", "").replace("Snap", "")
                 } else {
-                    fk.to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                    fk.to_table.replace("Snap", "").replace("Snap", "")
                 };
 
                 if col.starts_with(&format!("{}_", shortened_table)) {
@@ -1037,7 +1037,7 @@ pub async fn generate_complete_metadata(
                 }
             };
 
-            let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
+            let target_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("Snap"));
             let column_name = to_graphql_type_name(column_name_stripped);
             let column_name_pascal = {
                 let mut chars = column_name.chars();
@@ -1046,7 +1046,7 @@ pub async fn generate_complete_metadata(
                     Some(first) => first.to_uppercase().chain(chars).collect(),
                 }
             };
-            base_relationship_name = format!("{}SnapshotBy{}", target_table_name, column_name_pascal);
+            base_relationship_name = format!("{}SnapBy{}", target_table_name, column_name_pascal);
         } else if fk.constraint_name.contains("snapshot_to_base") {
             // Strip table prefix from column name
             let column_name_stripped = {
@@ -1079,7 +1079,7 @@ pub async fn generate_complete_metadata(
             // Base→Snapshot: {snapshotTable}SnapshotsBy{Field}
             // fk.to_table = snapshot table (e.g., DLCBenPha_Snapshot)
             // fk.to_column = field in snapshot table
-            let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("_Snapshot"));
+            let snapshot_table_name = to_graphql_type_name(&fk.to_table.trim_end_matches("Snap"));
             let field_name = to_graphql_type_name(&fk.to_column);
             base_relationship_name = format!("{}SnapshotsBy{}", snapshot_table_name, field_name);
             tracing::info!("🔍 Base→Snapshot FK: {} → {} (constraint: {}, name: {})",
@@ -1173,9 +1173,9 @@ pub async fn generate_complete_metadata(
                 let table_parts: Vec<&str> = to_table.split('_').collect();
                 let shortened_table = if table_parts.len() >= 3 {
                     // Skip first 2 parts (cdbvn, kchtdb), keep rest as-is (preserve case)
-                    table_parts[2..].join("_").replace("_Snapshot", "").replace("_snapshot", "")
+                    table_parts[2..].join("_").replace("Snap", "").replace("Snap", "")
                 } else {
-                    to_table.replace("_Snapshot", "").replace("_snapshot", "")
+                    to_table.replace("Snap", "").replace("Snap", "")
                 };
 
                 // Try matching with trailing underscore
