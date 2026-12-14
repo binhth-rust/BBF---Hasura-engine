@@ -1519,6 +1519,9 @@ pub async fn generate_complete_metadata(
         tracing::info!("🔍 Processing UNIQUE constraints for table {}: {} constraints found",
             table_name_str, constraints_to_use.len());
 
+        // Track processed column combinations to avoid duplicates (e.g., uq_X and X_key with same columns)
+        let mut processed_col_combinations: std::collections::HashSet<String> = std::collections::HashSet::new();
+
         for (constraint_name, constraint) in constraints_to_use {
             tracing::info!("  🔎 Checking constraint: {} with {} columns",
                 constraint_name.as_str(), constraint.0.len());
@@ -1535,6 +1538,18 @@ pub async fn generate_complete_metadata(
                 let unique_cols: Vec<String> = constraint.0.iter()
                     .map(|col| col.as_str().to_string())
                     .collect();
+
+                // Build key from sorted column names to detect duplicates
+                let mut sorted_cols = unique_cols.clone();
+                sorted_cols.sort();
+                let col_key = sorted_cols.join(",");
+
+                // Skip if already processed this column combination
+                if processed_col_combinations.contains(&col_key) {
+                    tracing::info!("  ⏭️  Skipping duplicate constraint on columns: {}", col_key);
+                    continue;
+                }
+                processed_col_combinations.insert(col_key);
 
                 // Build procedure name suffix from column names
                 let proc_suffix = unique_cols.join("_and_");
@@ -2774,6 +2789,9 @@ pub async fn generate_complete_metadata(
             .map(|c| &c.0)
             .unwrap_or(&table_info.uniqueness_constraints.0);
 
+        // Track processed column combinations to avoid duplicates (same as NDC procedures loop)
+        let mut processed_cmd_col_combinations: std::collections::HashSet<String> = std::collections::HashSet::new();
+
         for (constraint_name, constraint) in constraints_for_commands {
             // Skip primary key constraint (already handled)
             let constraint_str = constraint_name.as_str();
@@ -2785,6 +2803,18 @@ pub async fn generate_complete_metadata(
                 let unique_cols: Vec<String> = constraint.0.iter()
                     .map(|col| col.as_str().to_string())
                     .collect();
+
+                // Build key from sorted column names to detect duplicates
+                let mut sorted_cols = unique_cols.clone();
+                sorted_cols.sort();
+                let col_key = sorted_cols.join(",");
+
+                // Skip if already processed this column combination
+                if processed_cmd_col_combinations.contains(&col_key) {
+                    tracing::info!("  ⏭️  Skipping duplicate Command for columns: {}", col_key);
+                    continue;
+                }
+                processed_cmd_col_combinations.insert(col_key);
 
                 // Build suffix for Command names
                 let pascal_suffix: Vec<String> = unique_cols.iter()
@@ -2844,11 +2874,14 @@ pub async fn generate_complete_metadata(
                 arg_mapping_update.insert(update_graphql_arg.to_string(), json!(update_proc_arg));
 
                 // UPDATE Command for UNIQUE constraint
+                let update_command_name = format!("Update{}By{}", type_name, command_suffix);
+                tracing::info!("  📝 Generating UPDATE Command: {}", update_command_name);
+
                 objects.push(json!({
                     "kind": "Command",
                     "version": "v1",
                     "definition": {
-                        "name": format!("Update{}By{}", type_name, command_suffix),
+                        "name": update_command_name.clone(),
                         "outputType": &update_response_type,
                         "arguments": update_cmd_args,
                         "source": {
