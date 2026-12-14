@@ -1348,6 +1348,32 @@ pub async fn generate_complete_metadata(
     let mut ndc_object_types = serde_json::Map::new();
     let mut ndc_procedures = Vec::new();
 
+    // Build HashMap to map table_name -> uniqueness_constraints
+    // For Snapshot tables, map to Base table's constraints
+    let mut table_constraints_map: std::collections::HashMap<String, &ndc_postgres_configuration::version4::metadata::UniquenessConstraints> = std::collections::HashMap::new();
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str();
+
+        if table_name_str.ends_with("Snap") || table_name_str.ends_with("_Snapshot") {
+            // Find base table
+            let base_table_name = if table_name_str.ends_with("Snap") {
+                &table_name_str[..table_name_str.len() - 4]
+            } else {
+                &table_name_str[..table_name_str.len() - 9]
+            };
+
+            // Find base table constraints
+            if let Some((_, base_table_info)) = tables_to_process.iter()
+                .find(|(name, _)| name.as_str() == base_table_name) {
+                table_constraints_map.insert(table_name_str.to_string(), &base_table_info.uniqueness_constraints);
+            } else {
+                table_constraints_map.insert(table_name_str.to_string(), &table_info.uniqueness_constraints);
+            }
+        } else {
+            table_constraints_map.insert(table_name_str.to_string(), &table_info.uniqueness_constraints);
+        }
+    }
+
     for (table_name, table_info) in tables_to_process.iter() {
         let table_name_str = table_name.as_str();
 
@@ -1485,30 +1511,10 @@ pub async fn generate_complete_metadata(
         }
 
         // 3. UPDATE and DELETE procedures for UNIQUE constraints (non-PK)
-        // For Snapshot tables, use UNIQUE constraints from Base table
-        let constraints_to_use = if table_name_str.ends_with("Snap") || table_name_str.ends_with("_Snapshot") {
-            // Find base table name by removing Snap suffix
-            let base_table_name = if table_name_str.ends_with("Snap") {
-                &table_name_str[..table_name_str.len() - 4]
-            } else {
-                &table_name_str[..table_name_str.len() - 9] // "_Snapshot"
-            };
-
-            // Find base table in introspection
-            if let Some(base_table_info) = introspection.tables.iter()
-                .find(|(name, _)| name.as_str() == base_table_name)
-                .map(|(_, info)| info) {
-                tracing::info!("🔍 Snapshot table {}: using UNIQUE constraints from base table {} ({} constraints)",
-                    table_name_str, base_table_name, base_table_info.uniqueness_constraints.0.len());
-                &base_table_info.uniqueness_constraints.0
-            } else {
-                tracing::warn!("⚠️  Snapshot table {} base table {} not found, using own constraints",
-                    table_name_str, base_table_name);
-                &table_info.uniqueness_constraints.0
-            }
-        } else {
-            &table_info.uniqueness_constraints.0
-        };
+        // For Snapshot tables, use UNIQUE constraints from Base table (via HashMap)
+        let constraints_to_use = table_constraints_map.get(table_name_str)
+            .map(|c| &c.0)
+            .unwrap_or(&table_info.uniqueness_constraints.0);
 
         tracing::info!("🔍 Processing UNIQUE constraints for table {}: {} constraints found",
             table_name_str, constraints_to_use.len());
@@ -1543,7 +1549,7 @@ pub async fn generate_complete_metadata(
                     // Argument name based on mutations_version
                     let arg_name = match full_config.mutations_version {
                         Some(MutationsVersion::V2) => format!("key_{}", col),
-                        _ => col.clone()
+                        _ => col.to_string()
                     };
 
                     let type_def = json!({
@@ -2763,7 +2769,12 @@ pub async fn generate_complete_metadata(
         }
 
         // 3. UPDATE and DELETE Commands for UNIQUE constraints (non-PK)
-        for (constraint_name, constraint) in &table_info.uniqueness_constraints.0 {
+        // For Snapshot tables, use UNIQUE constraints from Base table (via HashMap, same as NDC procedures above)
+        let constraints_for_commands = table_constraints_map.get(table_name_str)
+            .map(|c| &c.0)
+            .unwrap_or(&table_info.uniqueness_constraints.0);
+
+        for (constraint_name, constraint) in constraints_for_commands {
             // Skip primary key constraint (already handled)
             let constraint_str = constraint_name.as_str();
             if constraint_str.contains("pkey") || constraint_str.contains("_pk") {
@@ -2803,7 +2814,7 @@ pub async fn generate_complete_metadata(
                     // Procedure argument names
                     let proc_arg = match full_config.mutations_version {
                         Some(MutationsVersion::V2) => format!("key_{}", col),
-                        _ => col.clone()
+                        _ => col.to_string()
                     };
 
                     update_cmd_args.push(json!({
