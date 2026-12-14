@@ -1483,6 +1483,125 @@ pub async fn generate_complete_metadata(
                 }
             }));
         }
+
+        // 3. UPDATE and DELETE procedures for UNIQUE constraints (non-PK)
+        // For Snapshot tables, use UNIQUE constraints from Base table
+        let constraints_to_use = if table_name_str.ends_with("Snap") || table_name_str.ends_with("_Snapshot") {
+            // Find base table name by removing Snap suffix
+            let base_table_name = if table_name_str.ends_with("Snap") {
+                &table_name_str[..table_name_str.len() - 4]
+            } else {
+                &table_name_str[..table_name_str.len() - 9] // "_Snapshot"
+            };
+
+            // Find base table in introspection
+            if let Some(base_table_info) = introspection.tables.iter()
+                .find(|(name, _)| name.as_str() == base_table_name)
+                .map(|(_, info)| info) {
+                tracing::info!("🔍 Snapshot table {}: using UNIQUE constraints from base table {} ({} constraints)",
+                    table_name_str, base_table_name, base_table_info.uniqueness_constraints.0.len());
+                &base_table_info.uniqueness_constraints.0
+            } else {
+                tracing::warn!("⚠️  Snapshot table {} base table {} not found, using own constraints",
+                    table_name_str, base_table_name);
+                &table_info.uniqueness_constraints.0
+            }
+        } else {
+            &table_info.uniqueness_constraints.0
+        };
+
+        tracing::info!("🔍 Processing UNIQUE constraints for table {}: {} constraints found",
+            table_name_str, constraints_to_use.len());
+
+        for (constraint_name, constraint) in constraints_to_use {
+            tracing::info!("  🔎 Checking constraint: {} with {} columns",
+                constraint_name.as_str(), constraint.0.len());
+
+            // Skip primary key constraint (already handled above)
+            let constraint_str = constraint_name.as_str();
+            if constraint_str.contains("pkey") || constraint_str.contains("_pk") {
+                tracing::info!("  ⏭️  Skipping PK constraint: {}", constraint_str);
+                continue;
+            }
+
+            // Create mutations for all UNIQUE constraints (single or multi-column)
+            if !constraint.0.is_empty() {
+                let unique_cols: Vec<String> = constraint.0.iter()
+                    .map(|col| col.as_str().to_string())
+                    .collect();
+
+                // Build procedure name suffix from column names
+                let proc_suffix = unique_cols.join("_and_");
+
+                // Build arguments object
+                let mut update_args = serde_json::Map::new();
+                let mut delete_args = serde_json::Map::new();
+
+                for col in &unique_cols {
+                    let col_type = get_column_scalar_type(table_info, col);
+
+                    // Argument name based on mutations_version
+                    let arg_name = match full_config.mutations_version {
+                        Some(MutationsVersion::V2) => format!("key_{}", col),
+                        _ => col.clone()
+                    };
+
+                    let type_def = json!({
+                        "type": {
+                            "type": "named",
+                            "name": col_type
+                        }
+                    });
+
+                    update_args.insert(arg_name.clone(), type_def.clone());
+                    delete_args.insert(arg_name, type_def);
+                }
+
+                // Add update_columns argument
+                let update_arg_name = match full_config.mutations_version {
+                    Some(MutationsVersion::V2) => "update_columns",
+                    _ => "_set"
+                };
+
+                update_args.insert(
+                    update_arg_name.to_string(),
+                    json!({
+                        "type": {
+                            "type": "named",
+                            "name": table_name_str
+                        }
+                    })
+                );
+
+                // UPDATE procedure by UNIQUE columns
+                ndc_procedures.push(json!({
+                    "name": format!("update_{}_by_{}", table_name_str, proc_suffix),
+                    "description": format!("Update rows in {} by {} (unique)", table_name_str, unique_cols.join(", ")),
+                    "arguments": update_args,
+                    "result_type": {
+                        "type": "array",
+                        "element_type": {
+                            "type": "named",
+                            "name": table_name_str
+                        }
+                    }
+                }));
+
+                // DELETE procedure by UNIQUE columns
+                ndc_procedures.push(json!({
+                    "name": format!("delete_{}_by_{}", table_name_str, proc_suffix),
+                    "description": format!("Delete a row from {} by {} (unique)", table_name_str, unique_cols.join(", ")),
+                    "arguments": delete_args,
+                    "result_type": {
+                        "type": "nullable",
+                        "underlying_type": {
+                            "type": "named",
+                            "name": table_name_str
+                        }
+                    }
+                }));
+            }
+        }
     }
 
     tracing::info!(
@@ -2641,6 +2760,150 @@ pub async fn generate_complete_metadata(
             }));
 
             command_count += 1;
+        }
+
+        // 3. UPDATE and DELETE Commands for UNIQUE constraints (non-PK)
+        for (constraint_name, constraint) in &table_info.uniqueness_constraints.0 {
+            // Skip primary key constraint (already handled)
+            let constraint_str = constraint_name.as_str();
+            if constraint_str.contains("pkey") || constraint_str.contains("_pk") {
+                continue;
+            }
+
+            if !constraint.0.is_empty() {
+                let unique_cols: Vec<String> = constraint.0.iter()
+                    .map(|col| col.as_str().to_string())
+                    .collect();
+
+                // Build suffix for Command names
+                let pascal_suffix: Vec<String> = unique_cols.iter()
+                    .map(|col| to_pascal_case(col))
+                    .collect();
+                let command_suffix = pascal_suffix.join("And");
+
+                // Build procedure suffix (snake_case with _and_)
+                let proc_suffix = unique_cols.join("_and_");
+
+                // Build arguments arrays for Command
+                let mut update_cmd_args = Vec::new();
+                let mut delete_cmd_args = Vec::new();
+                let mut arg_mapping_update = serde_json::Map::new();
+                let mut arg_mapping_delete = serde_json::Map::new();
+
+                for col in &unique_cols {
+                    let col_type = get_column_scalar_type(table_info, col);
+                    let camel_col = to_camel_case(col);
+
+                    // GraphQL argument names (camelCase)
+                    let graphql_arg = match full_config.mutations_version {
+                        Some(MutationsVersion::V2) => format!("key{}", to_pascal_case(col)),
+                        _ => camel_col.clone()
+                    };
+
+                    // Procedure argument names
+                    let proc_arg = match full_config.mutations_version {
+                        Some(MutationsVersion::V2) => format!("key_{}", col),
+                        _ => col.clone()
+                    };
+
+                    update_cmd_args.push(json!({
+                        "name": graphql_arg.clone(),
+                        "type": format!("{}!", col_type)
+                    }));
+
+                    delete_cmd_args.push(json!({
+                        "name": graphql_arg.clone(),
+                        "type": format!("{}!", col_type)
+                    }));
+
+                    arg_mapping_update.insert(graphql_arg.clone(), json!(proc_arg.clone()));
+                    arg_mapping_delete.insert(graphql_arg, json!(proc_arg));
+                }
+
+                // Add update_columns argument for UPDATE
+                let (update_graphql_arg, update_proc_arg) = match full_config.mutations_version {
+                    Some(MutationsVersion::V2) => ("updateColumns", "update_columns"),
+                    _ => ("_set", "_set")
+                };
+
+                update_cmd_args.push(json!({
+                    "name": update_graphql_arg,
+                    "type": format!("{}Input!", type_name)
+                }));
+                arg_mapping_update.insert(update_graphql_arg.to_string(), json!(update_proc_arg));
+
+                // UPDATE Command for UNIQUE constraint
+                objects.push(json!({
+                    "kind": "Command",
+                    "version": "v1",
+                    "definition": {
+                        "name": format!("Update{}By{}", type_name, command_suffix),
+                        "outputType": &update_response_type,
+                        "arguments": update_cmd_args,
+                        "source": {
+                            "dataConnectorName": "postgres",
+                            "dataConnectorCommand": {
+                                "procedure": format!("update_{}_by_{}", table_name_str, proc_suffix)
+                            },
+                            "argumentMapping": arg_mapping_update
+                        },
+                        "graphql": {
+                            "rootFieldName": format!("update{}By{}", type_name, command_suffix),
+                            "rootFieldKind": "Mutation"
+                        }
+                    }
+                }));
+
+                objects.push(json!({
+                    "kind": "CommandPermissions",
+                    "version": "v1",
+                    "definition": {
+                        "commandName": format!("Update{}By{}", type_name, command_suffix),
+                        "permissions": [{
+                            "role": "admin",
+                            "allowExecution": true
+                        }]
+                    }
+                }));
+
+                command_count += 1;
+
+                // DELETE Command for UNIQUE constraint
+                objects.push(json!({
+                    "kind": "Command",
+                    "version": "v1",
+                    "definition": {
+                        "name": format!("Delete{}By{}", type_name, command_suffix),
+                        "outputType": &delete_response_type,
+                        "arguments": delete_cmd_args,
+                        "source": {
+                            "dataConnectorName": "postgres",
+                            "dataConnectorCommand": {
+                                "procedure": format!("delete_{}_by_{}", table_name_str, proc_suffix)
+                            },
+                            "argumentMapping": arg_mapping_delete
+                        },
+                        "graphql": {
+                            "rootFieldName": format!("delete{}By{}", type_name, command_suffix),
+                            "rootFieldKind": "Mutation"
+                        }
+                    }
+                }));
+
+                objects.push(json!({
+                    "kind": "CommandPermissions",
+                    "version": "v1",
+                    "definition": {
+                        "commandName": format!("Delete{}By{}", type_name, command_suffix),
+                        "permissions": [{
+                            "role": "admin",
+                            "allowExecution": true
+                        }]
+                    }
+                }));
+
+                command_count += 1;
+            }
         }
     }
 

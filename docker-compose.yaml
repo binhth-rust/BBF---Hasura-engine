@@ -1,24 +1,33 @@
-# this Docker Compose file loads only the `bbf-hasura-engine` with environment from .env
-# run it with `docker compose up`, then access GraphiQL at localhost:9090
+# Hasura Engine - Docker Compose
+# Mimics `make dev-inmemory` behavior
 
 services:
   engine:
-    image: ghcr.io/binhth-rust/bbf-hasura-engine:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: hasura-engine
+    command:
+      - "--metadata-path"
+      - "/tmp/empty-metadata.json"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "9090"
+      - "--otlp-endpoint"
+      - "http://localhost:4317"
+      - "--expose-internal-errors"
+      - "--enable-direct-ndc"
+    environment:
+      - RUST_LOG=info,data_connector_layer=debug
     env_file:
       - .env
-    environment:
-      - METADATA_PATH=app/metadata.json
-      - AUTHN_CONFIG_PATH=app/auth_config.json
-      - PORT=9090
     ports:
       - "9090:9090"
     extra_hosts:
       - local.hasura.dev=${LOCALHOST_GATEWAY:-host-gateway}
     volumes:
-      - ./static/auth/auth_config_v3.json:/app/auth_config.json
-      - ./static/empty-metadata.json:/app/metadata.json
-      - ./crates/open-dds/examples/reference.json:/app/crates/open-dds/examples/reference.json
+      - ./static/postgres:/app/static/postgres
     networks:
       - hasura-network
 
