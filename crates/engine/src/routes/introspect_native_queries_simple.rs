@@ -335,8 +335,17 @@ async fn describe_sql(
     }
 
     // Fallback: use conn.describe() for regular SELECT queries
+    // Strip explicit casts (::type) for describe() compatibility
+    let prepared_sql_no_cast = prepared_sql
+        .replace("::jsonb", "")
+        .replace("::json", "")
+        .replace("::text", "")
+        .replace("::varchar", "")
+        .replace("::int", "")
+        .replace("::bigint", "");
+
     let described = conn
-        .describe(prepared_sql)
+        .describe(&prepared_sql_no_cast)
         .await
         .map_err(|e| format!("SQL validation failed: {}", e))?;
 
