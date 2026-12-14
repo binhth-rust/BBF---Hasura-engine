@@ -2505,17 +2505,29 @@ pub async fn generate_complete_metadata(
     tracing::info!("Generating mutation commands for {} tables...", tables_to_process.len());
     let mut command_count = 0;
 
-    for (table_name, table_info) in tables_to_process.iter() {
+    // Collect all table names that need response types (base tables + their snapshots)
+    let mut tables_needing_response_types: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (table_name, _) in tables_to_process.iter() {
         let table_name_str = table_name.as_str();
+        tables_needing_response_types.insert(table_name_str.to_string());
+
+        // For non-Snapshot tables, also add their Snapshot equivalent
+        if !table_name_str.ends_with("Snap") && !table_name_str.ends_with("_Snapshot") {
+            let snapshot_name = format!("{}Snap", table_name_str);
+            tables_needing_response_types.insert(snapshot_name);
+        }
+    }
+
+    // Generate response types for all tables (including Snapshots that may not be in tables_to_process)
+    for table_name_str in &tables_needing_response_types {
         let type_name = to_graphql_type_name(table_name_str);
 
         // Generate wrapper response types for mutations
-        // These match NDC mutation response structure: { returning: [...], affectedRows: Int }
         let insert_response_type = format!("Insert{}Response", type_name);
         let update_response_type = format!("Update{}Response", type_name);
         let delete_response_type = format!("Delete{}Response", type_name);
 
-        // INSERT Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
+        // INSERT Response wrapper type
         objects.push(json!({
             "kind": "ObjectType",
             "version": "v1",
@@ -2536,6 +2548,59 @@ pub async fn generate_complete_metadata(
                 }
             }
         }));
+
+        // UPDATE Response wrapper type
+        objects.push(json!({
+            "kind": "ObjectType",
+            "version": "v1",
+            "definition": {
+                "name": &update_response_type,
+                "fields": [
+                    {
+                        "name": "returning",
+                        "type": format!("[{}!]!", type_name)
+                    },
+                    {
+                        "name": "affectedRows",
+                        "type": "Int!"
+                    }
+                ],
+                "graphql": {
+                    "typeName": &update_response_type
+                }
+            }
+        }));
+
+        // DELETE Response wrapper type
+        objects.push(json!({
+            "kind": "ObjectType",
+            "version": "v1",
+            "definition": {
+                "name": &delete_response_type,
+                "fields": [
+                    {
+                        "name": "returning",
+                        "type": format!("[{}!]!", type_name)
+                    },
+                    {
+                        "name": "affectedRows",
+                        "type": "Int!"
+                    }
+                ],
+                "graphql": {
+                    "typeName": &delete_response_type
+                }
+            }
+        }));
+    }
+
+    for (table_name, table_info) in tables_to_process.iter() {
+        let table_name_str = table_name.as_str();
+        let type_name = to_graphql_type_name(table_name_str);
+
+        let insert_response_type = format!("Insert{}Response", type_name);
+        let update_response_type = format!("Update{}Response", type_name);
+        let delete_response_type = format!("Delete{}Response", type_name);
 
         // TypePermissions for INSERT Response wrapper type
         objects.push(json!({
@@ -2618,28 +2683,6 @@ pub async fn generate_complete_metadata(
                 }
             };
 
-            // UPDATE Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
-            objects.push(json!({
-                "kind": "ObjectType",
-                "version": "v1",
-                "definition": {
-                    "name": &update_response_type,
-                    "fields": [
-                        {
-                            "name": "returning",
-                            "type": format!("[{}!]!", type_name)
-                        },
-                        {
-                            "name": "affectedRows",
-                            "type": "Int!"
-                        }
-                    ],
-                    "graphql": {
-                        "typeName": &update_response_type
-                    }
-                }
-            }));
-
             // TypePermissions for UPDATE Response wrapper type
             objects.push(json!({
                 "kind": "TypePermissions",
@@ -2703,28 +2746,6 @@ pub async fn generate_complete_metadata(
             }));
 
             command_count += 1;
-
-            // DELETE Response wrapper type (pure GraphQL type, no dataConnectorTypeMapping)
-            objects.push(json!({
-                "kind": "ObjectType",
-                "version": "v1",
-                "definition": {
-                    "name": &delete_response_type,
-                    "fields": [
-                        {
-                            "name": "returning",
-                            "type": format!("[{}!]!", type_name)
-                        },
-                        {
-                            "name": "affectedRows",
-                            "type": "Int!"
-                        }
-                    ],
-                    "graphql": {
-                        "typeName": &delete_response_type
-                    }
-                }
-            }));
 
             // TypePermissions for DELETE Response wrapper type
             objects.push(json!({
