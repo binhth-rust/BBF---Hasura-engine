@@ -268,12 +268,73 @@ async fn describe_sql(
     prepared_sql: &str,
     param_names: &[String],
 ) -> Result<(Vec<NativeQueryColumnInfo>, Vec<NativeQueryColumnInfo>), String> {
-    use sqlx::{Column, Connection, Executor, TypeInfo};
+    use sqlx::{Column, Connection, Executor, TypeInfo, Row};
 
     let mut conn = sqlx::postgres::PgConnection::connect(connection_uri)
         .await
         .map_err(|e| format!("Connection failed: {}", e))?;
 
+    // Check if SQL calls a function (contains FROM function_name($1))
+    let sql_lower = prepared_sql.to_lowercase();
+    if sql_lower.contains("from ") && sql_lower.contains("(") {
+        // Extract function name from SQL: "SELECT ... FROM schema.function_name($1)"
+        if let Some(func_start) = sql_lower.find("from ") {
+            let after_from = &prepared_sql[func_start + 5..].trim_start();
+            if let Some(paren_pos) = after_from.find('(') {
+                let func_full_name = after_from[..paren_pos].trim();
+
+                // Query pg_proc for function signature
+                let query = r#"
+                    SELECT
+                        p.proname as function_name,
+                        t.typname as return_type,
+                        p.proargnames as arg_names,
+                        array_to_string(ARRAY(
+                            SELECT format_type(unnest(p.proargtypes), NULL)
+                        ), ',') as arg_types
+                    FROM pg_proc p
+                    JOIN pg_type t ON p.prorettype = t.oid
+                    WHERE p.proname = $1
+                "#;
+
+                let func_name = if func_full_name.contains('.') {
+                    func_full_name.split('.').last().unwrap_or(func_full_name)
+                } else {
+                    func_full_name
+                };
+
+                let row: Result<sqlx::postgres::PgRow, _> = sqlx::query(query)
+                    .bind(func_name)
+                    .fetch_one(&mut conn)
+                    .await;
+
+                if let Ok(row) = row {
+                    let return_type: String = row.get("return_type");
+
+                    // For SETOF jsonb, columns is single column "result" of type jsonb
+                    let columns = vec![NativeQueryColumnInfo {
+                        name: "result".to_string(),
+                        scalar_type: map_pg_type(&return_type),
+                        nullable: true,
+                    }];
+
+                    // Parse arguments from param_names
+                    let arguments: Vec<NativeQueryColumnInfo> = param_names
+                        .iter()
+                        .map(|name| NativeQueryColumnInfo {
+                            name: name.clone(),
+                            scalar_type: "jsonb".to_string(),
+                            nullable: false,
+                        })
+                        .collect();
+
+                    return Ok((columns, arguments));
+                }
+            }
+        }
+    }
+
+    // Fallback: use conn.describe() for regular SELECT queries
     let described = conn
         .describe(prepared_sql)
         .await
