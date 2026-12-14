@@ -2505,6 +2505,11 @@ pub async fn generate_complete_metadata(
     tracing::info!("Generating mutation commands for {} tables...", tables_to_process.len());
     let mut command_count = 0;
 
+    // Collect all table names that exist in tables_to_process (for filtering relationships)
+    let existing_table_names: std::collections::HashSet<String> = tables_to_process.iter()
+        .map(|(name, _)| name.as_str().to_string())
+        .collect();
+
     // Collect all table names that need response types (base tables + their snapshots)
     let mut tables_needing_response_types: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (table_name, _) in tables_to_process.iter() {
@@ -3476,6 +3481,7 @@ async fn query_flex_models_tables(connection_uri: &str) -> anyhow::Result<Vec<St
             COALESCE(m."schemaName", 'public') || '_' || m."tableName" as full_table_name
         FROM flexcore.flex_models m
         WHERE m."tableName" IS NOT NULL
+          AND m."isEntity" = true
         ORDER BY full_table_name
     "#;
 
