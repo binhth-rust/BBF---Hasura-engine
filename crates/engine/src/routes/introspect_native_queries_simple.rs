@@ -73,9 +73,11 @@ pub async fn handle_introspect_native_queries(
 ) -> Response {
     tracing::info!("🔍 Starting native query introspection...");
 
-    let connection_uri = std::env::var("POSTGRES_DATABASE_URL").unwrap_or_else(|_| {
-        "postgresql://flexos_admin:J9a322G340yLbPQ0iA@10.3.16.37:5432/flexos".to_string()
-    });
+    let connection_uri = std::env::var("CONNECTION_URI")
+        .or_else(|_| std::env::var("POSTGRES_DATABASE_URL"))
+        .unwrap_or_else(|_| {
+            "postgresql://flexos_admin:J9a322G340yLbPQ0iA@local.hasura.dev:5432/flexos".to_string()
+        });
 
     // 1. Detect database type
     let database_type = match DatabaseType::from_connection_string(&connection_uri) {
@@ -268,84 +270,86 @@ async fn describe_sql(
     prepared_sql: &str,
     param_names: &[String],
 ) -> Result<(Vec<NativeQueryColumnInfo>, Vec<NativeQueryColumnInfo>), String> {
-    use sqlx::{Column, Connection, Executor, TypeInfo, Row};
+    use sqlx::{Column, Connection, Executor, Row, TypeInfo};
 
     let mut conn = sqlx::postgres::PgConnection::connect(connection_uri)
         .await
         .map_err(|e| format!("Connection failed: {}", e))?;
 
-    // Check if SQL calls a function (contains FROM function_name($1))
-    let sql_lower = prepared_sql.to_lowercase();
-    if sql_lower.contains("from ") && sql_lower.contains("(") {
-        // Extract function name from SQL: "SELECT ... FROM schema.function_name($1)"
-        if let Some(func_start) = sql_lower.find("from ") {
-            let after_from = &prepared_sql[func_start + 5..].trim_start();
-            if let Some(paren_pos) = after_from.find('(') {
-                let func_full_name = after_from[..paren_pos].trim();
+    // Detect function call pattern: FROM function_name($N)
+    let is_function_call = prepared_sql.contains("FROM") &&
+                           prepared_sql.contains("(") &&
+                           (prepared_sql.contains("$1") || prepared_sql.contains("$2"));
 
-                // Query pg_proc for function signature
-                let query = r#"
-                    SELECT
-                        p.proname as function_name,
-                        t.typname as return_type,
-                        p.proargnames as arg_names,
-                        array_to_string(ARRAY(
-                            SELECT format_type(unnest(p.proargtypes), NULL)
-                        ), ',') as arg_types
-                    FROM pg_proc p
-                    JOIN pg_type t ON p.prorettype = t.oid
-                    WHERE p.proname = $1
-                "#;
+    if is_function_call {
+        // Extract function name from SQL: FROM schema.function_name($1) or FROM function_name($1)
+        let function_name = prepared_sql
+            .split("FROM")
+            .nth(1)
+            .and_then(|s| s.trim().split('(').next())
+            .map(|s| s.trim())
+            .ok_or_else(|| "Could not parse function name from SQL".to_string())?;
 
-                let func_name = if func_full_name.contains('.') {
-                    func_full_name.split('.').last().unwrap_or(func_full_name)
-                } else {
-                    func_full_name
-                };
+        // Split schema.function_name or just function_name
+        let parts: Vec<&str> = function_name.split('.').collect();
+        let (schema, func_name) = if parts.len() == 2 {
+            (parts[0], parts[1])
+        } else {
+            ("public", parts[0])
+        };
 
-                let row: Result<sqlx::postgres::PgRow, _> = sqlx::query(query)
-                    .bind(func_name)
-                    .fetch_one(&mut conn)
-                    .await;
+        // Query pg_proc for function signature
+        let query = "SELECT p.prorettype::regtype::text as return_type,
+                            array_to_json(array_agg(pt.typname)) as param_types
+                     FROM pg_proc p
+                     JOIN pg_namespace n ON p.pronamespace = n.oid
+                     LEFT JOIN pg_type pt ON pt.oid = ANY(p.proargtypes)
+                     WHERE n.nspname = $1 AND p.proname = $2
+                     GROUP BY p.prorettype";
 
-                if let Ok(row) = row {
-                    let return_type: String = row.get("return_type");
+        let row = sqlx::query(query)
+            .bind(schema)
+            .bind(func_name)
+            .fetch_one(&mut conn)
+            .await
+            .map_err(|e| format!("Could not load function signature from pg_proc: {}", e))?;
 
-                    // For SETOF jsonb, columns is single column "result" of type jsonb
-                    let columns = vec![NativeQueryColumnInfo {
-                        name: "result".to_string(),
-                        scalar_type: map_pg_type(&return_type),
-                        nullable: true,
-                    }];
+        let return_type: String = row.try_get("return_type")
+            .map_err(|e| format!("Could not get return_type: {}", e))?;
 
-                    // Parse arguments from param_names
-                    let arguments: Vec<NativeQueryColumnInfo> = param_names
-                        .iter()
-                        .map(|name| NativeQueryColumnInfo {
+        // For SETOF functions, PostgreSQL returns single column named "result"
+        let columns = vec![NativeQueryColumnInfo {
+            name: "result".to_string(),
+            scalar_type: map_pg_type(&return_type.replace("SETOF ", "")),
+            nullable: true,
+        }];
+
+        let param_types_json: serde_json::Value = row.try_get("param_types")
+            .map_err(|e| format!("Could not get param_types: {}", e))?;
+
+        let arguments: Vec<NativeQueryColumnInfo> = if let Some(arr) = param_types_json.as_array() {
+            arr.iter()
+                .enumerate()
+                .filter_map(|(idx, v)| {
+                    v.as_str().and_then(|type_name| {
+                        param_names.get(idx).map(|name| NativeQueryColumnInfo {
                             name: name.clone(),
-                            scalar_type: "jsonb".to_string(),
+                            scalar_type: map_pg_type(type_name),
                             nullable: false,
                         })
-                        .collect();
+                    })
+                })
+                .collect()
+        } else {
+            vec![]
+        };
 
-                    return Ok((columns, arguments));
-                }
-            }
-        }
+        return Ok((columns, arguments));
     }
 
-    // Fallback: use conn.describe() for regular SELECT queries
-    // Strip explicit casts (::type) for describe() compatibility
-    let prepared_sql_no_cast = prepared_sql
-        .replace("::jsonb", "")
-        .replace("::json", "")
-        .replace("::text", "")
-        .replace("::varchar", "")
-        .replace("::int", "")
-        .replace("::bigint", "");
-
+    // Fallback to regular describe for non-function queries
     let described = conn
-        .describe(&prepared_sql_no_cast)
+        .describe(prepared_sql)
         .await
         .map_err(|e| format!("SQL validation failed: {}", e))?;
 
@@ -744,6 +748,23 @@ pub fn patch_metadata_with_native_queries(
                             }));
                             tracing::info!("📦 Created ObjectType: {}", type_name);
 
+                            // Add TypePermissions for ObjectType to expose fields
+                            let type_permissions = serde_json::json!({
+                                "kind": "TypePermissions",
+                                "version": "v1",
+                                "definition": {
+                                    "typeName": type_name,
+                                    "permissions": [{
+                                        "role": "admin",
+                                        "output": {
+                                            "allowedFields": nq.columns.iter().map(|c| to_camel_case(&c.name)).collect::<Vec<_>>()
+                                        }
+                                    }]
+                                }
+                            });
+                            objects_arr.push(type_permissions);
+                            tracing::info!("📦 Added TypePermissions for: {}", type_name);
+
                             // Model v2 — match opendd-generator format with all required fields
                             let argument_presets: Vec<serde_json::Value> = nq
                                 .arguments
@@ -842,6 +863,23 @@ pub fn patch_metadata_with_native_queries(
                             });
                             tracing::info!("📌 Adding Model to metadata: {}", type_name);
                             objects_arr.push(model_obj);
+
+                            // Add ModelPermissions to expose GraphQL field
+                            let model_permissions = serde_json::json!({
+                                "kind": "ModelPermissions",
+                                "version": "v1",
+                                "definition": {
+                                    "modelName": type_name,
+                                    "permissions": [{
+                                        "role": "admin",
+                                        "select": {
+                                            "filter": null
+                                        }
+                                    }]
+                                }
+                            });
+                            objects_arr.push(model_permissions);
+                            tracing::info!("📌 Added ModelPermissions for: {}", type_name);
                         }
                     }
                 }
