@@ -25,9 +25,9 @@ pub async fn handle_request(
     let session = admin_session();
     let tracer = tracing_util::global_tracer();
 
-    // Read current schema and metadata from RwLock
-    let graphql_state = state.graphql_state.read().await.clone();
-    let resolved_metadata = state.resolved_metadata.read().await.clone();
+    // Read Arc references - no clone needed (Arc::clone is cheap, inner data shared)
+    let graphql_state = Arc::clone(&*state.graphql_state.read().await);
+    let resolved_metadata = Arc::clone(&*state.resolved_metadata.read().await);
 
     let response = tracer
         .in_span_async(
@@ -75,9 +75,9 @@ pub async fn handle_explain_request(
     let session = admin_session();
     let tracer = tracing_util::global_tracer();
 
-    // Read current schema and metadata from RwLock
-    let graphql_state = state.graphql_state.read().await.clone();
-    let resolved_metadata = state.resolved_metadata.read().await.clone();
+    // Read Arc references - no clone needed (Arc::clone is cheap, inner data shared)
+    let graphql_state = Arc::clone(&*state.graphql_state.read().await);
+    let resolved_metadata = Arc::clone(&*state.resolved_metadata.read().await);
 
     let response = tracer
         .in_span_async(

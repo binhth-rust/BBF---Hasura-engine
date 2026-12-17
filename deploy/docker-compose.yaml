@@ -18,8 +18,9 @@ services:
       - .env
     environment:
       - RUST_LOG=info,data_connector_layer=debug
+      - CONNECTION_URI=postgresql://flexos_admin:J9a322G340yLbPQ0iA@host.docker.internal:5432/flexos
     ports:
-      - "${ENGINE_PORT:-9091}:9090"
+      - "9095:9090"
     extra_hosts:
       - host.docker.internal=${LOCALHOST_GATEWAY:-host-gateway}
     volumes:
