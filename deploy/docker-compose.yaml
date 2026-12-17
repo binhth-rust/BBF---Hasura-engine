@@ -21,7 +21,7 @@ services:
     ports:
       - "${ENGINE_PORT:-9091}:9090"
     extra_hosts:
-      - local.hasura.dev=${LOCALHOST_GATEWAY:-host-gateway}
+      - host.docker.internal=${LOCALHOST_GATEWAY:-host-gateway}
     volumes:
       - ./data/auth_config_v3.json:/app/auth_config.json
       - ./data/empty-metadata.json:/app/metadata.json
