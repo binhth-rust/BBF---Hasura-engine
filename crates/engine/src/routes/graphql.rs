@@ -1,5 +1,6 @@
 use axum::{Json, extract::State};
 use futures_util::FutureExt;
+use std::sync::Arc;
 
 use auth_types::{Role, Session};
 use crate::EngineState;
