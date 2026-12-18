@@ -73,7 +73,10 @@ BEGIN
       SELECT cols INTO v_conflict_arr
       FROM all_unique_sets u
       WHERE u.cols <@ COALESCE((SELECT array_agg(col_name::text) FROM payload_keys), ARRAY[]::text[])
-      ORDER BY u.is_pk DESC, array_length(u.cols, 1) ASC
+      ORDER BY
+        u.is_pk ASC,                                                      -- Non-PK first
+        (array_length(u.cols, 1) = 1 AND u.cols[1] LIKE '%BanGhi') ASC,  -- Non-BanGhi first (false=0, true=1)
+        array_length(u.cols, 1) ASC                                       -- Shortest first
       LIMIT 1;
 
       -- Debug: Log detected conflict columns
