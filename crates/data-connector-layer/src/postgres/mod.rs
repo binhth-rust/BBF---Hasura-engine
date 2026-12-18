@@ -17,10 +17,46 @@ pub struct PostgresConnector {
 }
 
 impl PostgresConnector {
+    /// Create new connector with shared pool (recommended)
+    pub async fn new_with_pool(
+        pool: PgPool,
+        database_url: &str,
+        configuration: Configuration,
+    ) -> Result<Self, ConnectorError> {
+        tracing::info!("Initializing PostgresConnector with SHARED pool from BBF engine");
+
+        // Initialize metrics
+        let mut registry = prometheus::Registry::new();
+        let metrics = query_engine_execution::metrics::Metrics::initialize(&mut registry)
+            .map_err(|e| ConnectorError::InitError(format!("Failed to initialize metrics: {}", e)))?;
+
+        tracing::info!("Metrics initialized");
+
+        // Get database info
+        let db_info = Self::fetch_database_info(&pool, database_url).await?;
+
+        tracing::info!(
+            "Database info: {} {:?} on {:?}:{:?} [SHARED POOL]",
+            db_info.system_name,
+            db_info.system_version.string,
+            db_info.server_host,
+            db_info.server_port
+        );
+
+        Ok(Self {
+            pool,
+            configuration,
+            metrics,
+            db_info,
+        })
+    }
+
+    /// Create new connector with its own pool (legacy, not recommended)
     pub async fn new(
         database_url: &str,
         configuration: Configuration,
     ) -> Result<Self, ConnectorError> {
+        tracing::warn!("Creating PostgresConnector with SEPARATE pool (not shared with BBF)");
         tracing::info!("Initializing PostgresConnector with URL: {}", Self::mask_password(database_url));
 
         // Read pool config from env vars with defaults
@@ -34,13 +70,14 @@ impl PostgresConnector {
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(5);
 
-        // 1. Create connection pool with optimized settings
+        // 1. Create connection pool with aggressive cleanup
         let pool = PgPoolOptions::new()
             .max_connections(max_connections)
             .min_connections(min_connections)
             .acquire_timeout(std::time::Duration::from_secs(30))
-            .idle_timeout(std::time::Duration::from_secs(600))
-            .max_lifetime(std::time::Duration::from_secs(1800))
+            .idle_timeout(Some(std::time::Duration::from_secs(5)))  // Close idle after 5s
+            .max_lifetime(Some(std::time::Duration::from_secs(60)))  // Recycle after 1 min
+            .test_before_acquire(false)  // Skip health check on acquire for speed
             .connect(database_url)
             .await
             .map_err(|e| ConnectorError::ConnectionError(format!("Failed to connect to PostgreSQL: {}", e)))?;

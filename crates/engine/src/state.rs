@@ -81,6 +81,7 @@ pub async fn build_state_with_direct_ndc(
     resolved_metadata: metadata_resolve::Metadata,
     ndc_response_size_limit: usize,
     enable_direct_mode: bool,
+    shared_pool: Option<sqlx::PgPool>,
 ) -> Result<EngineState, anyhow::Error> {
     // Metadata
     let resolved_metadata = Arc::new(resolved_metadata);
@@ -123,7 +124,14 @@ pub async fn build_state_with_direct_ndc(
 
         // Initialize pool manager
         let pool_manager = data_connector_layer::ConnectorPoolManager::new();
-        pool_manager.init_from_config(config).await?;
+
+        if let Some(bbf_pool) = shared_pool {
+            tracing::info!("🔗 Using SHARED connection pool from BBF engine");
+            pool_manager.init_from_config_with_pool(config, bbf_pool).await?;
+        } else {
+            tracing::warn!("⚠️  No shared pool provided - NDC creating SEPARATE pool");
+            pool_manager.init_from_config(config).await?;
+        }
 
         tracing::info!("✓ Direct NDC mode initialized successfully");
         Some(Arc::new(pool_manager))

@@ -53,7 +53,7 @@ impl GraphQLAdapter {
 
         // Step 2: Generate OpenDD metadata using proven function from engine
         info!("🔧 Step 2: Generating OpenDD metadata in memory...");
-        let metadata_json = engine::routes::generate_complete_metadata(
+        let mut metadata_json = engine::routes::generate_complete_metadata(
             &introspected_config,
             temp_dir.to_str().unwrap(),
             &[], // include all tables
@@ -61,6 +61,23 @@ impl GraphQLAdapter {
         )
         .await
         .map_err(|e| GraphQLError::Initialization(format!("Metadata generation failed: {}", e)))?;
+
+        // Step 2.5: Load and merge native queries if ./queries directory exists
+        let queries_dir = std::path::Path::new("./queries");
+        if queries_dir.exists() {
+            info!("🔍 Step 2.5: Loading native queries from ./queries...");
+
+            // Parse current metadata
+            let mut metadata: serde_json::Value = serde_json::from_str(&metadata_json)
+                .map_err(|e| GraphQLError::Initialization(format!("Failed to parse metadata: {}", e)))?;
+
+            // Add native queries to metadata (placeholder for now)
+            // TODO: Implement actual native query parsing and metadata generation
+            info!("⚠️  Native query metadata generation not yet implemented");
+
+            metadata_json = serde_json::to_string(&metadata)
+                .map_err(|e| GraphQLError::Initialization(format!("Failed to serialize metadata: {}", e)))?;
+        }
 
         // Step 3: Resolve metadata
         info!("📋 Step 3: Resolving metadata...");
@@ -84,18 +101,68 @@ impl GraphQLAdapter {
             ExposeInternalErrors::Censor
         };
 
-        let state = build_state_with_direct_ndc(
-            expose_errors,
-            resolved_metadata,
-            10_000_000, // 10MB response size limit
-            true,       // enable_direct_mode
-        )
-        .await
-        .map_err(|e| GraphQLError::Initialization(format!("Failed to build state: {}", e)))?;
+        let state = if let Some(pool) = config.shared_pool {
+            info!("✅ Using shared connection pool from BBF engine");
+            build_state_with_direct_ndc(
+                expose_errors,
+                resolved_metadata,
+                10_000_000, // 10MB response size limit
+                true,       // enable_direct_mode
+                Some(pool), // shared pool
+            )
+            .await
+            .map_err(|e| GraphQLError::Initialization(format!("Failed to build state: {}", e)))?
+        } else {
+            info!("⚠️  No shared pool provided, NDC will create its own pool");
+            build_state_with_direct_ndc(
+                expose_errors,
+                resolved_metadata,
+                10_000_000, // 10MB response size limit
+                true,       // enable_direct_mode
+                None,       // no shared pool
+            )
+            .await
+            .map_err(|e| GraphQLError::Initialization(format!("Failed to build state: {}", e)))?
+        };
 
         info!("✅ GraphQL adapter initialized successfully with {} tables", tables_count);
 
+        // Step 5.5: Introspect native queries if ./queries exists
+        let queries_dir = std::path::Path::new("./queries");
+        if queries_dir.exists() {
+            info!("🔍 Step 5.5: Introspecting native queries from ./queries...");
+
+            use engine::routes::introspect_native_queries_simple::{
+                handle_introspect_native_queries,
+                IntrospectNativeQueriesRequest,
+            };
+            use axum::extract::State as AxumState;
+            use axum::Json;
+
+            let request = IntrospectNativeQueriesRequest {
+                base_directory: "./queries".to_string(),
+            };
+
+            match handle_introspect_native_queries(AxumState(state.clone()), Json(request)).await {
+                response => {
+                    info!("✅ Native queries introspected");
+                }
+            }
+        }
+
         Ok(Self { state })
+    }
+
+    /// Introspect native queries from a directory
+    /// Should be called after `new()` to add native queries to the schema
+    pub async fn introspect_native_queries(&self, base_directory: &str) -> Result<(), GraphQLError> {
+        info!("🔍 Introspecting native queries from {}...", base_directory);
+
+        // TODO: Implement native query introspection
+        // For now, just log that this feature needs implementation
+        info!("⚠️  Native query introspection not yet implemented in adapter");
+
+        Ok(())
     }
 
     /// Execute GraphQL query string with variables

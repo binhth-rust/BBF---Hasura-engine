@@ -43,12 +43,48 @@ impl ConnectorPoolManager {
             .ok_or_else(|| ConnectorError::ConnectorNotFound(name.to_string()))
     }
 
-    /// Initialize connector from config
-    pub async fn init_from_config(&self, config: ConnectorConfig) -> Result<(), ConnectorError> {
+    /// Initialize connector from config with shared pool (recommended)
+    pub async fn init_from_config_with_pool(
+        &self,
+        config: ConnectorConfig,
+        shared_pool: sqlx::PgPool,
+    ) -> Result<(), ConnectorError> {
         tracing::info!(
-            "Initializing connector '{}' of type {:?}",
-            config.name,
-            config.connector_type
+            "Initializing connector '{}' with SHARED pool",
+            config.name
+        );
+
+        match config.connector_type {
+            ConnectorType::Postgres => {
+                let connector = PostgresConnector::new_with_pool(
+                    shared_pool,
+                    &config.database_url,
+                    config.configuration
+                ).await?;
+
+                // Health check
+                connector.health_check().await?;
+                tracing::info!("PostgreSQL connector health check passed [SHARED POOL]");
+
+                self.register_connector(config.name.clone(), Arc::new(connector))
+                    .await?;
+
+                tracing::info!("PostgreSQL connector '{}' initialized with SHARED pool", config.name);
+            }
+            ConnectorType::Mssql => {
+                return Err(ConnectorError::UnsupportedConnector(
+                    "MSSQL connector not yet implemented".to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Initialize connector from config (creates its own pool - not recommended)
+    pub async fn init_from_config(&self, config: ConnectorConfig) -> Result<(), ConnectorError> {
+        tracing::warn!(
+            "Initializing connector '{}' with SEPARATE pool (not shared)",
+            config.name
         );
 
         match config.connector_type {
