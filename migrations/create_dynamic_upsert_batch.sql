@@ -75,6 +75,9 @@ BEGIN
       WHERE u.cols <@ COALESCE((SELECT array_agg(col_name::text) FROM payload_keys), ARRAY[]::text[])
       ORDER BY u.is_pk DESC, array_length(u.cols, 1) ASC
       LIMIT 1;
+
+      -- Debug: Log detected conflict columns
+      RAISE NOTICE 'Table: %, Detected conflict columns: %', v_full_table, v_conflict_arr;
     END IF;
 
     IF v_conflict_arr IS NOT NULL AND array_length(v_conflict_arr, 1) > 0 THEN
@@ -122,7 +125,7 @@ BEGIN
 
       v_sql := format(
         'WITH src AS (
-           SELECT %3$s
+           SELECT DISTINCT ON (%11$s) %3$s
            FROM jsonb_array_elements($1) AS elem
            CROSS JOIN LATERAL jsonb_populate_record(NULL::%1$I.%2$I, elem) AS rec
          ),
@@ -192,7 +195,8 @@ BEGIN
         COALESCE(v_updates, 'id = t.id'),
         v_full_table,
         v_conflict_arr,
-        (SELECT string_agg(format('t.%1$I', c), ' || ') FROM unnest(v_conflict_arr) AS c)
+        (SELECT string_agg(format('t.%1$I', c), ' || ') FROM unnest(v_conflict_arr) AS c),
+        (SELECT string_agg(format('rec.%1$I', c), ', ') FROM unnest(v_conflict_arr) AS c)
       );
 
     ELSE
