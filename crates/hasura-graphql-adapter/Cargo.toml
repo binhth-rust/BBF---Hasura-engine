@@ -29,6 +29,7 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
 tracing = { workspace = true }
+sqlx = { workspace = true, features = ["postgres"] }
 
 [dev-dependencies]
 tracing-subscriber = { workspace = true }
