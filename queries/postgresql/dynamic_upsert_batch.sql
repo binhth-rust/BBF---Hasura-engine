@@ -1,2 +1,2 @@
-SELECT *
-FROM public.dynamic_upsert_batch({{operations}}) AS result
+SELECT result
+FROM public.dynamic_upsert_batch({{operations}}::jsonb) AS result
