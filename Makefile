@@ -110,6 +110,9 @@ dev-inmemory:
 		if ! jq -e ".success == true" /tmp/introspect_result.json > /dev/null 2>&1; then \
 			echo "$${RED}❌ Introspection failed$${NC}"; \
 			cat /tmp/introspect_result.json; \
+			echo ""; \
+			echo "$${YELLOW}Last 100 lines from engine log:$${NC}"; \
+			tail -100 /tmp/engine_inmemory.log; \
 			kill $$ENGINE_PID 2>/dev/null || true; \
 			exit 1; \
 		fi; \
