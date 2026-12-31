@@ -14,12 +14,12 @@ pub fn print_warnings<T: Display>(warnings: Vec<T>) {
 pub fn resolve_metadata(
     opendd_metadata_json: &str,
     metadata_resolve_configuration: &metadata_resolve::configuration::Configuration,
-) -> Result<metadata_resolve::Metadata, anyhow::Error> {
+) -> Result<(open_dds::Metadata, metadata_resolve::Metadata), anyhow::Error> {
     // Metadata
     let metadata = open_dds::Metadata::from_json_str(opendd_metadata_json)?;
 
     let (resolved_metadata, warnings) =
-        metadata_resolve::resolve(metadata, metadata_resolve_configuration).map_err(|error| {
+        metadata_resolve::resolve(metadata.clone(), metadata_resolve_configuration).map_err(|error| {
             let reports = metadata_resolve::to_fancy_errors(
                 opendd_metadata_json,
                 &error,
@@ -36,12 +36,13 @@ pub fn resolve_metadata(
 
     print_warnings(warnings);
 
-    Ok(resolved_metadata)
+    Ok((metadata, resolved_metadata))
 }
 
 /// Build the engine state - include metadata context.
 pub fn build_state(
     expose_internal_errors: ExposeInternalErrors,
+    raw_metadata: open_dds::Metadata,
     resolved_metadata: metadata_resolve::Metadata,
     ndc_response_size_limit: usize,
 ) -> Result<EngineState, anyhow::Error> {
@@ -64,6 +65,7 @@ pub fn build_state(
         http_context,
         graphql_state: Arc::new(tokio::sync::RwLock::new(Arc::new(schema))),
         resolved_metadata: Arc::new(tokio::sync::RwLock::new(resolved_metadata)),
+        raw_metadata: Arc::new(tokio::sync::RwLock::new(raw_metadata)),
         connector_pool: None, // Will be set later via set_connector_pool()
         metadata_cache: Arc::new(crate::metadata_cache::MetadataCache::new()),
         // Initialize parse cache with 50,000 entries (production default)
@@ -71,6 +73,7 @@ pub fn build_state(
         parse_cache: graphql_frontend::ParseCache::new(50_000),
         // Initialize empty native queries cache
         native_queries_cache: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        feature_flags: Arc::new(crate::feature_flags::FeatureFlags::from_env()),
     };
     Ok(state)
 }
@@ -78,6 +81,7 @@ pub fn build_state(
 /// Build the engine state with direct NDC integration
 pub async fn build_state_with_direct_ndc(
     expose_internal_errors: ExposeInternalErrors,
+    raw_metadata: open_dds::Metadata,
     resolved_metadata: metadata_resolve::Metadata,
     ndc_response_size_limit: usize,
     enable_direct_mode: bool,
@@ -157,12 +161,14 @@ pub async fn build_state_with_direct_ndc(
         http_context,
         graphql_state: Arc::new(tokio::sync::RwLock::new(Arc::new(schema))),
         resolved_metadata: Arc::new(tokio::sync::RwLock::new(resolved_metadata)),
+        raw_metadata: Arc::new(tokio::sync::RwLock::new(raw_metadata)),
         connector_pool,
         metadata_cache: Arc::new(crate::metadata_cache::MetadataCache::new()),
         // Initialize parse cache with 50,000 entries (production default)
         parse_cache: graphql_frontend::ParseCache::new(50_000),
         // Initialize empty native queries cache
         native_queries_cache: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        feature_flags: Arc::new(crate::feature_flags::FeatureFlags::from_env()),
     };
     Ok(state)
 }

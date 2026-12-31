@@ -6,6 +6,7 @@ use graphql_schema::GDS;
 use lang_graphql as gql;
 use tracing_util::{ErrorVisibility, TraceableError};
 
+use crate::feature_flags::FeatureFlags;
 use crate::metadata_cache::MetadataCache;
 use crate::routes::NativeQueryEntry;
 
@@ -16,6 +17,8 @@ pub struct EngineState {
     // Wrapped in RwLock for hot reloading
     pub graphql_state: Arc<RwLock<Arc<gql::schema::Schema<GDS>>>>,
     pub resolved_metadata: Arc<RwLock<Arc<metadata_resolve::Metadata>>>,
+    // Raw OpenDD metadata for hot-reload
+    pub raw_metadata: Arc<RwLock<open_dds::Metadata>>,
     // Direct NDC connector pool (optional - for direct mode)
     pub connector_pool: Option<Arc<data_connector_layer::ConnectorPoolManager>>,
     // Metadata cache for introspection results
@@ -25,6 +28,8 @@ pub struct EngineState {
     pub parse_cache: graphql_frontend::ParseCache,
     // Native queries cache - cached in memory from /introspect-native-queries endpoint
     pub native_queries_cache: Arc<RwLock<Vec<NativeQueryEntry>>>,
+    // Feature flags
+    pub feature_flags: Arc<FeatureFlags>,
 }
 
 #[derive(thiserror::Error, Debug)]

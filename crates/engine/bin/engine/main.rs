@@ -140,7 +140,7 @@ async fn start_engine(server: &ServerOptions) -> Result<(), StartupError> {
     let opendd_metadata_json =
         std::fs::read_to_string(&server.metadata_path).expect("could not read metadata");
 
-    let resolved_metadata = engine::resolve_metadata(
+    let (raw_metadata, resolved_metadata) = engine::resolve_metadata(
         &opendd_metadata_json,
         &metadata_resolve_configuration,
     )
@@ -150,9 +150,11 @@ async fn start_engine(server: &ServerOptions) -> Result<(), StartupError> {
         println!("🚀 Starting engine in DIRECT NDC mode (no HTTP calls)");
         engine::build_state_with_direct_ndc(
             expose_internal_errors,
+            raw_metadata,
             resolved_metadata,
             server.ndc_response_size_limit,
             true,
+            None,
         )
         .await
         .map_err(StartupError::ReadSchema)?
@@ -160,6 +162,7 @@ async fn start_engine(server: &ServerOptions) -> Result<(), StartupError> {
         println!("📡 Starting engine in HTTP NDC mode");
         engine::build_state(
             expose_internal_errors,
+            raw_metadata,
             resolved_metadata,
             server.ndc_response_size_limit,
         )

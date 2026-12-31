@@ -2,6 +2,7 @@ mod graphql;
 mod introspect;
 mod introspect_snapshot;
 pub mod introspect_native_queries_simple;
+mod metadata_update;
 pub use graphql::{handle_explain_request, handle_request};
 pub use introspect::{handle_introspect_request, generate_complete_metadata};
 pub use introspect_native_queries_simple::{handle_introspect_native_queries, patch_metadata_with_native_queries, NativeQueryEntry, NativeQueryColumnInfo};
@@ -59,6 +60,34 @@ pub fn get_base_routes(state: EngineState, request_body_limit: usize) -> Router 
         .route("/introspect-native-queries", post(handle_introspect_native_queries))
         .with_state(state.clone());
 
+    // NEW: Metadata update routes (feature-flagged)
+    let metadata_update_routes = Router::new()
+        .route(
+            "/CommandPermissions",
+            post(metadata_update::handle_command_permissions_update)
+        )
+        .route(
+            "/typePermissions",
+            post(metadata_update::handle_type_permissions_update)
+        )
+        .route(
+            "/modelPermissions",
+            post(metadata_update::handle_model_permissions_update)
+        )
+        .route(
+            "/context_jwt",
+            post(metadata_update::handle_context_jwt_update)
+        )
+        .route(
+            "/permissions",
+            post(metadata_update::handle_batch_permissions_update)
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            metadata_update::check_feature_flag
+        ))
+        .with_state(state.clone());
+
     // Note: In axum, route registration order doesn't matter. More specific routes are matched first.
     Router::new()
         // serve graphiql at root
@@ -73,6 +102,8 @@ pub fn get_base_routes(state: EngineState, request_body_limit: usize) -> Router 
         .merge(introspect_route)
         // The native queries routes
         .merge(native_queries_route)
+        // The metadata update routes (feature-flagged)
+        .merge(metadata_update_routes)
         // Set request payload limit
         .layer(DefaultBodyLimit::max(request_body_limit))
 }
